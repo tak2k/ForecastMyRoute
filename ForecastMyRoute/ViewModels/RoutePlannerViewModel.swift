@@ -188,7 +188,7 @@ final class RoutePlannerViewModel {
                 try Task.checkCancellation()
 
                 loadingStatusText = "Sampling weather checkpoints..."
-                var waypoints = RouteSamplingEngine.sampleWaypoints(
+                let sampledWaypoints = RouteSamplingEngine.sampleWaypoints(
                     coordinates: calculated.polylineCoordinates,
                     totalDistanceMeters: calculated.distanceMeters,
                     expectedTravelTimeSeconds: calculated.expectedTravelTimeSeconds,
@@ -201,17 +201,17 @@ final class RoutePlannerViewModel {
 
                 loadingStatusText = "Fetching en-route weather & alerts..."
                 async let weatherResultTask = weatherService.fetchRouteWeather(
-                    waypoints: waypoints,
+                    waypoints: sampledWaypoints,
                     departureDate: activeDeparture,
                     totalDuration: calculated.expectedTravelTimeSeconds
                 )
-                async let namedWaypointsTask = routeService.enrichLocalityNames(for: waypoints)
+                async let namedWaypointsTask = routeService.enrichLocalityNames(for: sampledWaypoints)
 
                 let weatherResult = try await weatherResultTask
-                waypoints = await namedWaypointsTask
+                let namedWaypoints = await namedWaypointsTask
                 try Task.checkCancellation()
 
-                let namedForecasts = zip(weatherResult.forecasts, waypoints).map { forecast, namedWaypoint in
+                let namedForecasts = zip(weatherResult.forecasts, namedWaypoints).map { forecast, namedWaypoint in
                     WaypointForecast(
                         waypoint: RouteWaypoint(
                             id: forecast.waypoint.id,
