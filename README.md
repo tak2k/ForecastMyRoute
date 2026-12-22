@@ -25,31 +25,27 @@ Built with **100% free, zero-API-key data sources** out of the box:
 This repository uses **[XcodeGen](https://github.com/yonaskolb/XcodeGen)** (`project.yml`) so the Xcode project is generated cleanly on cloud macOS runners.
 
 ### 1. Automatic Build & Test CI (Already Active)
-Every push to `main` runs `.github/workflows/ios-ci.yml` on GitHub’s `macos-15` runner:
+Every push to `main` runs `.github/workflows/ios-ci.yml` on GitHub’s `macos-15-intel` runner:
 - Generates `ForecastMyRoute.xcodeproj`
 - Compiles the iOS app
 - Runs all XCTest unit tests in `ForecastMyRouteTests`
 
-### 2. Recommended Path to TestFlight & App Store: **Apple Xcode Cloud**
-Your Apple Developer Program membership (\$99/yr) includes **25 free hours/month of Apple Xcode Cloud**, which can be configured from Safari on your iPad:
+### 2. Release to TestFlight with GitHub Actions
+Everything here can be done in a web browser with a paid Apple Developer membership.
 
-1. In [App Store Connect](https://appstoreconnect.apple.com):
-   - Register a unique Bundle ID (e.g. `com.yourname.forecastmyroute`) under **Certificates, Identifiers & Profiles** and update `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml`.
-   - Create a new iOS App named **ForecastMyRoute** under **My Apps**.
-2. Open **Xcode Cloud** in App Store Connect and connect this GitHub repository.
-3. Apple automatically detects `ci_scripts/ci_post_clone.sh`, installs XcodeGen, builds `ForecastMyRoute`, signs it automatically, and pushes it straight to **TestFlight** on your iPad and iPhone!
-4. Once tested on TestFlight, submit your build directly to the **iOS App Store** from App Store Connect.
+1. Under **Certificates, Identifiers & Profiles**, register the app ID `com.tak2k.forecastmyroute`.
+2. In [App Store Connect](https://appstoreconnect.apple.com), create a new iOS app that uses that ID.
+3. Under **Users and Access → Integrations → App Store Connect API**, create a team key with the **Admin** role. Developers report that App Manager keys can't sign App Store builds this way.
+4. Add these **repository secrets** in GitHub (`Settings → Secrets and variables → Actions`). Never commit them:
+   - `APPLE_TEAM_ID` — your 10-character Apple Developer Team ID
+   - `APP_STORE_CONNECT_API_KEY_ID` — the key ID
+   - `APP_STORE_CONNECT_ISSUER_ID` — the issuer ID shown above the list of keys
+   - `APP_STORE_CONNECT_PRIVATE_KEY` — the full contents of the downloaded `.p8` file
+5. Go to **Actions → Release to TestFlight → Run workflow** (or push a tag like `v1.0.0`).
+6. Once the build has been tested in TestFlight, submit it for review from App Store Connect.
 
-### 3. Alternative Path: **GitHub Actions → TestFlight**
-If you prefer releasing from GitHub’s Actions tab:
-1. Create an **App Store Connect API Key** (Role: *App Manager*) in App Store Connect → Users & Access → Integrations → App Store Connect API.
-2. Add these **Repository Secrets** in GitHub (`Settings → Secrets and variables → Actions`):
-   - `APPLE_TEAM_ID` — Your 10-character Apple Developer Team ID
-   - `APP_STORE_CONNECT_API_KEY_ID` — Your API Key ID
-   - `APP_STORE_CONNECT_ISSUER_ID` — Your Issuer UUID
-   - `APP_STORE_CONNECT_PRIVATE_KEY` — Full contents of the downloaded `.p8` key file
-3. Optionally set repository variable `APP_BUNDLE_ID` to your registered Bundle ID.
-4. Go to **Actions → Release to TestFlight → Run workflow** (or push a tag like `v1.0.0`).
+### Xcode Cloud (needs a Mac for setup)
+`ci_scripts/ci_post_clone.sh` supports Apple's Xcode Cloud, but Apple's instructions create the first workflow in Xcode on a Mac.
 
 ---
 
