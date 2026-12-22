@@ -1,0 +1,381 @@
+import Foundation
+import MapKit
+import Observation
+import SwiftUI
+
+enum PlannerSheetTab: String, CaseIterable, Identifiable {
+    case timeline
+    case stops
+    case optimizer
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .timeline: return "Weather"
+        case .stops: return "Stops"
+        case .optimizer: return "Best Time"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .timeline: return "cloud.sun.fill"
+        case .stops: return "fuelpump.fill"
+        case .optimizer: return "clock.badge.checkmark"
+        }
+    }
+}
+
+enum MapVisualStyle: String, CaseIterable, Identifiable {
+    case standard
+    case hybrid
+    case imagery
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: return "Standard"
+        case .hybrid: return "Hybrid"
+        case .imagery: return "Satellite"
+        }
+    }
+
+    var mapStyle: MapStyle {
+        switch self {
+        case .standard: return .standard(elevation: .realistic)
+        case .hybrid: return .hybrid(elevation: .realistic)
+        case .imagery: return .imagery(elevation: .realistic)
+        }
+    }
+}
+
+struct SampleRoutePreset: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String
+    let origin: RouteLocation
+    let destination: RouteLocation
+
+    static let presets: [SampleRoutePreset] = [
+        SampleRoutePreset(
+            title: "San Francisco → Lake Tahoe",
+            subtitle: "Coastal fog to Sierra mountain weather",
+            origin: RouteLocation(
+                name: "San Francisco, CA",
+                subtitle: "California, United States",
+                coordinate: Coordinate(latitude: 37.7749, longitude: -122.4194)
+            ),
+            destination: RouteLocation(
+                name: "South Lake Tahoe, CA",
+                subtitle: "California, United States",
+                coordinate: Coordinate(latitude: 38.9399, longitude: -119.9772)
+            )
+        ),
+        SampleRoutePreset(
+            title: "Denver → Aspen",
+            subtitle: "I-70 mountain pass forecast",
+            origin: RouteLocation(
+                name: "Denver, CO",
+                subtitle: "Colorado, United States",
+                coordinate: Coordinate(latitude: 39.7392, longitude: -104.9903)
+            ),
+            destination: RouteLocation(
+                name: "Aspen, CO",
+                subtitle: "Colorado, United States",
+                coordinate: Coordinate(latitude: 39.1911, longitude: -106.8175)
+            )
+        ),
+        SampleRoutePreset(
+            title: "Seattle → Portland",
+            subtitle: "I-5 Pacific Northwest corridor",
+            origin: RouteLocation(
+                name: "Seattle, WA",
+                subtitle: "Washington, United States",
+                coordinate: Coordinate(latitude: 47.6062, longitude: -122.3321)
+            ),
+            destination: RouteLocation(
+                name: "Portland, OR",
+                subtitle: "Oregon, United States",
+                coordinate: Coordinate(latitude: 45.5152, longitude: -122.6784)
+            )
+        )
+    ]
+}
+
+@MainActor
+@Observable
+final class RoutePlannerViewModel {
+    private let routeService: RouteService
+    private let weatherService: any WeatherProviding
+    private let poiService: RoutePOIService
+
+    var origin: RouteLocation?
+    var destination: RouteLocation?
+    var departureDate: Date = Date()
+
+    var routePlan: RoutePlan?
+    var stopsByCategory: [StopCategory: [RouteStop]] = [:]
+    var enabledStopCategories: Set<StopCategory> = []
+
+    var selectedForecast: WaypointForecast?
+    var selectedStop: RouteStop?
+    var showAlertsSheet: Bool = false
+    var showSearchSheet: Bool = false
+    var selectedSheetTab: PlannerSheetTab = .timeline
+    var mapVisualStyle: MapVisualStyle = .standard
+
+    var cameraPosition: MapCameraPosition = .region(
+        MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 39.8283, longitude: -98.5795),
+            span: MKCoordinateSpan(latitudeDelta: 26, longitudeDelta: 34)
+        )
+    )
+
+    var isLoadingRoute: Bool = false
+    var loadingStatusText: String = ""
+    var isLoadingStops: Bool = false
+    var errorMessage: String?
+
+    private var routeTask: Task<Void, Never>?
+    private var stopsTask: Task<Void, Never>?
+
+    init(
+        routeService: RouteService = RouteService(),
+        weatherService: any WeatherProviding = OpenMeteoWeatherService(),
+        poiService: RoutePOIService = RoutePOIService()
+    ) {
+        self.routeService = routeService
+        self.weatherService = weatherService
+        self.poiService = poiService
+    }
+
+    var visibleStops: [RouteStop] {
+        StopCategory.allCases
+            .filter { enabledStopCategories.contains($0) }
+            .flatMap { stopsByCategory[$0] ?? [] }
+            .sorted { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters }
+    }
+
+    func planRoute(settings: AppSettings) {
+        guard let origin, let destination else {
+            errorMessage = "Choose both a starting point and a destination to map your route."
+            return
+        }
+
+        routeTask?.cancel()
+        stopsTask?.cancel()
+        errorMessage = nil
+        isLoadingRoute = true
+        loadingStatusText = "Calculating driving route..."
+        selectedForecast = nil
+        selectedStop = nil
+        stopsByCategory = [:]
+
+        let activeDeparture = departureDate
+        let intervalMinutes = settings.checkpointIntervalMinutes
+        let detourMeters = settings.maxDetourMeters
+        let categoriesToReload = enabledStopCategories
+
+        routeTask = Task {
+            do {
+                let calculated = try await routeService.calculateDrivingRoute(
+                    from: origin,
+                    to: destination,
+                    departureDate: activeDeparture
+                )
+                try Task.checkCancellation()
+
+                loadingStatusText = "Sampling weather checkpoints..."
+                var waypoints = RouteSamplingEngine.sampleWaypoints(
+                    coordinates: calculated.polylineCoordinates,
+                    totalDistanceMeters: calculated.distanceMeters,
+                    expectedTravelTimeSeconds: calculated.expectedTravelTimeSeconds,
+                    departureDate: activeDeparture,
+                    intervalMinutes: intervalMinutes,
+                    maxWaypoints: 12,
+                    originName: origin.displayTitle,
+                    destinationName: destination.displayTitle
+                )
+
+                loadingStatusText = "Fetching en-route weather & alerts..."
+                async let weatherResultTask = weatherService.fetchRouteWeather(
+                    waypoints: waypoints,
+                    departureDate: activeDeparture,
+                    totalDuration: calculated.expectedTravelTimeSeconds
+                )
+                async let namedWaypointsTask = routeService.enrichLocalityNames(for: waypoints)
+
+                let weatherResult = try await weatherResultTask
+                waypoints = await namedWaypointsTask
+                try Task.checkCancellation()
+
+                let namedForecasts = zip(weatherResult.forecasts, waypoints).map { forecast, namedWaypoint in
+                    WaypointForecast(
+                        waypoint: RouteWaypoint(
+                            id: forecast.waypoint.id,
+                            index: namedWaypoint.index,
+                            coordinate: namedWaypoint.coordinate,
+                            distanceFromStartMeters: namedWaypoint.distanceFromStartMeters,
+                            expectedTravelTimeSeconds: namedWaypoint.expectedTravelTimeSeconds,
+                            eta: forecast.waypoint.eta,
+                            localityName: namedWaypoint.localityName,
+                            isOrigin: namedWaypoint.isOrigin,
+                            isDestination: namedWaypoint.isDestination
+                        ),
+                        temperatureCelsius: forecast.temperatureCelsius,
+                        apparentTemperatureCelsius: forecast.apparentTemperatureCelsius,
+                        precipitationProbability: forecast.precipitationProbability,
+                        precipitationMM: forecast.precipitationMM,
+                        windSpeedKmh: forecast.windSpeedKmh,
+                        windGustsKmh: forecast.windGustsKmh,
+                        visibilityMeters: forecast.visibilityMeters,
+                        weatherCode: forecast.weatherCode,
+                        isDay: forecast.isDay,
+                        alerts: forecast.alerts
+                    )
+                }
+
+                let segments = RouteSamplingEngine.buildColoredSegments(
+                    polyline: calculated.polylineCoordinates,
+                    forecasts: namedForecasts
+                )
+
+                let plan = RoutePlan(
+                    origin: origin,
+                    destination: destination,
+                    departureDate: activeDeparture,
+                    totalDistanceMeters: calculated.distanceMeters,
+                    expectedTravelTimeSeconds: calculated.expectedTravelTimeSeconds,
+                    polylineCoordinates: calculated.polylineCoordinates,
+                    segments: segments,
+                    forecasts: namedForecasts,
+                    alerts: weatherResult.alerts,
+                    departureComparisons: weatherResult.departureComparisons
+                )
+
+                self.routePlan = plan
+                self.isLoadingRoute = false
+                self.loadingStatusText = ""
+                withAnimation(.easeInOut(duration: 0.45)) {
+                    self.cameraPosition = .region(plan.boundingRegion)
+                }
+
+                if !categoriesToReload.isEmpty {
+                    self.loadStops(for: categoriesToReload, maxDetourMeters: detourMeters)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                self.isLoadingRoute = false
+                self.loadingStatusText = ""
+                self.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func loadPreset(_ preset: SampleRoutePreset, settings: AppSettings) {
+        origin = preset.origin
+        destination = preset.destination
+        departureDate = Date()
+        enabledStopCategories = [.gasStation]
+        planRoute(settings: settings)
+    }
+
+    func loadSavedTrip(_ trip: SavedTrip, settings: AppSettings) {
+        origin = trip.originLocation
+        destination = trip.destinationLocation
+        departureDate = Date()
+        planRoute(settings: settings)
+    }
+
+    func applyDepartureDate(_ newDate: Date, settings: AppSettings) {
+        departureDate = newDate
+        planRoute(settings: settings)
+    }
+
+    func toggleStopCategory(_ category: StopCategory, settings: AppSettings) {
+        if enabledStopCategories.contains(category) {
+            enabledStopCategories.remove(category)
+            if selectedStop?.category == category {
+                selectedStop = nil
+            }
+        } else {
+            enabledStopCategories.insert(category)
+            if stopsByCategory[category] == nil {
+                loadStops(for: [category], maxDetourMeters: settings.maxDetourMeters)
+            }
+        }
+    }
+
+    func ensureAllStopsLoaded(settings: AppSettings) {
+        if enabledStopCategories.isEmpty {
+            enabledStopCategories = Set(StopCategory.allCases)
+        }
+        let missing = enabledStopCategories.filter { stopsByCategory[$0] == nil }
+        if !missing.isEmpty {
+            loadStops(for: missing, maxDetourMeters: settings.maxDetourMeters)
+        }
+    }
+
+    func refreshStops(settings: AppSettings) {
+        stopsByCategory = [:]
+        guard !enabledStopCategories.isEmpty else { return }
+        loadStops(for: enabledStopCategories, maxDetourMeters: settings.maxDetourMeters)
+    }
+
+    private func loadStops(for categories: Set<StopCategory>, maxDetourMeters: Double) {
+        guard let plan = routePlan, !categories.isEmpty else { return }
+        stopsTask?.cancel()
+        isLoadingStops = true
+
+        stopsTask = Task {
+            let results = await poiService.searchStops(
+                for: plan,
+                categories: categories,
+                maxDetourMeters: maxDetourMeters
+            )
+            if Task.isCancelled { return }
+
+            for category in categories {
+                stopsByCategory[category] = results.filter { $0.category == category }
+            }
+            isLoadingStops = false
+        }
+    }
+
+    func focusOn(coordinate: Coordinate, spanDelta: Double = 0.22) {
+        withAnimation(.easeInOut(duration: 0.35)) {
+            cameraPosition = .region(
+                MKCoordinateRegion(
+                    center: coordinate.clCoordinate,
+                    span: MKCoordinateSpan(latitudeDelta: spanDelta, longitudeDelta: spanDelta)
+                )
+            )
+        }
+    }
+
+    func recenterOnRoute() {
+        guard let plan = routePlan else { return }
+        withAnimation(.easeInOut(duration: 0.4)) {
+            cameraPosition = .region(plan.boundingRegion)
+        }
+    }
+
+    func swapEndpoints() {
+        let temp = origin
+        origin = destination
+        destination = temp
+    }
+
+    func clearRoute() {
+        routeTask?.cancel()
+        stopsTask?.cancel()
+        routePlan = nil
+        stopsByCategory = [:]
+        selectedForecast = nil
+        selectedStop = nil
+        errorMessage = nil
+    }
+}

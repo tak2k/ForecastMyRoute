@@ -1,0 +1,165 @@
+import Foundation
+import Observation
+
+enum TemperatureUnit: String, CaseIterable, Identifiable, Sendable {
+    case fahrenheit
+    case celsius
+
+    var id: String { rawValue }
+    var symbol: String { self == .fahrenheit ? "°F" : "°C" }
+    var title: String { self == .fahrenheit ? "Fahrenheit (°F)" : "Celsius (°C)" }
+}
+
+enum DistanceUnit: String, CaseIterable, Identifiable, Sendable {
+    case miles
+    case kilometers
+
+    var id: String { rawValue }
+    var shortLabel: String { self == .miles ? "mi" : "km" }
+    var speedLabel: String { self == .miles ? "mph" : "km/h" }
+    var title: String { self == .miles ? "Miles (mi / mph)" : "Kilometers (km / km/h)" }
+}
+
+enum PreferredMapsApp: String, CaseIterable, Identifiable, Sendable {
+    case appleMaps
+    case googleMaps
+
+    var id: String { rawValue }
+    var title: String { self == .appleMaps ? "Apple Maps" : "Google Maps" }
+}
+
+@Observable
+final class AppSettings {
+    private enum Keys {
+        static let temperatureUnit = "fmr_temperatureUnit"
+        static let distanceUnit = "fmr_distanceUnit"
+        static let maxDetourMiles = "fmr_maxDetourMiles"
+        static let checkpointIntervalMinutes = "fmr_checkpointIntervalMinutes"
+        static let preferredMapsApp = "fmr_preferredMapsApp"
+    }
+
+    var temperatureUnit: TemperatureUnit {
+        didSet { UserDefaults.standard.set(temperatureUnit.rawValue, forKey: Keys.temperatureUnit) }
+    }
+
+    var distanceUnit: DistanceUnit {
+        didSet { UserDefaults.standard.set(distanceUnit.rawValue, forKey: Keys.distanceUnit) }
+    }
+
+    var maxDetourMiles: Double {
+        didSet { UserDefaults.standard.set(maxDetourMiles, forKey: Keys.maxDetourMiles) }
+    }
+
+    var checkpointIntervalMinutes: Int {
+        didSet { UserDefaults.standard.set(checkpointIntervalMinutes, forKey: Keys.checkpointIntervalMinutes) }
+    }
+
+    var preferredMapsApp: PreferredMapsApp {
+        didSet { UserDefaults.standard.set(preferredMapsApp.rawValue, forKey: Keys.preferredMapsApp) }
+    }
+
+    init() {
+        let usesMetric = Locale.current.measurementSystem == .metric
+
+        if let storedTemp = UserDefaults.standard.string(forKey: Keys.temperatureUnit),
+           let unit = TemperatureUnit(rawValue: storedTemp) {
+            self.temperatureUnit = unit
+        } else {
+            self.temperatureUnit = usesMetric ? .celsius : .fahrenheit
+        }
+
+        if let storedDist = UserDefaults.standard.string(forKey: Keys.distanceUnit),
+           let unit = DistanceUnit(rawValue: storedDist) {
+            self.distanceUnit = unit
+        } else {
+            self.distanceUnit = usesMetric ? .kilometers : .miles
+        }
+
+        let savedDetour = UserDefaults.standard.double(forKey: Keys.maxDetourMiles)
+        self.maxDetourMiles = savedDetour > 0 ? savedDetour : 3.0
+
+        let savedInterval = UserDefaults.standard.integer(forKey: Keys.checkpointIntervalMinutes)
+        self.checkpointIntervalMinutes = savedInterval > 0 ? savedInterval : 45
+
+        if let storedMaps = UserDefaults.standard.string(forKey: Keys.preferredMapsApp),
+           let app = PreferredMapsApp(rawValue: storedMaps) {
+            self.preferredMapsApp = app
+        } else {
+            self.preferredMapsApp = .appleMaps
+        }
+    }
+
+    var maxDetourMeters: Double {
+        maxDetourMiles * 1609.344
+    }
+
+    func formatTemperature(_ celsius: Double) -> String {
+        let value = temperatureUnit == .fahrenheit ? (celsius * 9.0 / 5.0) + 32.0 : celsius
+        return "\(Int(value.rounded()))°"
+    }
+
+    func formatTemperatureRange(min minC: Double, max maxC: Double) -> String {
+        "\(formatTemperature(minC)) – \(formatTemperature(maxC))"
+    }
+
+    func formatDistance(_ meters: Double) -> String {
+        if distanceUnit == .miles {
+            let miles = meters / 1609.344
+            if miles < 0.2 {
+                let feet = Int((meters * 3.28084).rounded())
+                return "\(feet) ft"
+            } else if miles < 10 {
+                return String(format: "%.1f mi", miles)
+            } else {
+                return "\(Int(miles.rounded())) mi"
+            }
+        } else {
+            let km = meters / 1000.0
+            if km < 1.0 {
+                return "\(Int(meters.rounded())) m"
+            } else if km < 10 {
+                return String(format: "%.1f km", km)
+            } else {
+                return "\(Int(km.rounded())) km"
+            }
+        }
+    }
+
+    func formatWindSpeed(kmh: Double) -> String {
+        if distanceUnit == .miles {
+            let mph = Int((kmh * 0.621371).rounded())
+            return "\(mph) mph"
+        } else {
+            return "\(Int(kmh.rounded())) km/h"
+        }
+    }
+
+    func formatDuration(_ seconds: TimeInterval) -> String {
+        let totalMinutes = max(1, Int((seconds / 60.0).rounded()))
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours == 0 {
+            return "\(minutes)m"
+        } else if minutes == 0 {
+            return "\(hours)h"
+        } else {
+            return "\(hours)h \(minutes)m"
+        }
+    }
+
+    func formatTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        return formatter.string(from: date)
+    }
+
+    func formatDayAndTime(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) {
+            return formatTime(date)
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE h:mm a"
+        return formatter.string(from: date)
+    }
+}
