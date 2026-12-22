@@ -10,7 +10,8 @@ on:
 jobs:
   build-and-test:
     name: Build & Test (iOS Simulator)
-    runs-on: macos-15
+    # Intel Macs: the Apple-chip runners were out of capacity and builds never started.
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout repository
