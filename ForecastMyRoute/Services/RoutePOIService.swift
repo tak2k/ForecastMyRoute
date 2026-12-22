@@ -2,7 +2,15 @@ import CoreLocation
 import Foundation
 import MapKit
 
-struct RoutePOIService: Sendable {
+protocol StopSearching: Sendable {
+    func searchStops(
+        for plan: RoutePlan,
+        categories: Set<StopCategory>,
+        maxDetourMeters: Double
+    ) async -> [RouteStop]
+}
+
+struct RoutePOIService: StopSearching {
     func searchStops(
         for plan: RoutePlan,
         categories: Set<StopCategory>,

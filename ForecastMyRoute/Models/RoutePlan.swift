@@ -68,6 +68,7 @@ struct RoutePlan: Identifiable, Sendable {
     let segments: [RouteSegment]
     let forecasts: [WaypointForecast]
     let alerts: [WeatherAlert]
+    let alertCheckFailed: Bool
     let departureComparisons: [DepartureComparison]
 
     init(
@@ -81,6 +82,7 @@ struct RoutePlan: Identifiable, Sendable {
         segments: [RouteSegment],
         forecasts: [WaypointForecast],
         alerts: [WeatherAlert],
+        alertCheckFailed: Bool = false,
         departureComparisons: [DepartureComparison]
     ) {
         self.id = id
@@ -93,6 +95,7 @@ struct RoutePlan: Identifiable, Sendable {
         self.segments = segments
         self.forecasts = forecasts
         self.alerts = alerts
+        self.alertCheckFailed = alertCheckFailed
         self.departureComparisons = departureComparisons
     }
 

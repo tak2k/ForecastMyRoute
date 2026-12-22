@@ -413,7 +413,7 @@ struct RoutePlannerView: View {
     // MARK: - Route Details Card (.card + .nav-tabs)
 
     private func routeDetailsCard(plan: RoutePlan, compactMode: Bool = false) -> some View {
-        let isSaved = isTripAlreadySaved(plan: plan)
+        let isSaved = savedTrip(matching: plan) != nil
 
         return VStack(spacing: 0) {
             // Card summary header
@@ -433,12 +433,12 @@ struct RoutePlannerView: View {
                     Spacer()
 
                     Button {
-                        saveCurrentTrip(plan: plan)
+                        toggleSavedTrip(plan: plan)
                     } label: {
                         Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
                     }
                     .buttonStyle(BSButtonStyle(variant: isSaved ? .primary : .secondary, outlined: !isSaved, size: .sm))
-                    .accessibilityLabel("Save trip")
+                    .accessibilityLabel(isSaved ? "Remove saved trip" : "Save trip")
 
                     Button {
                         NavigationHandoffService.openDirections(
@@ -483,6 +483,14 @@ struct RoutePlannerView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                }
+
+                if plan.alertCheckFailed {
+                    BSAlertBanner(
+                        variant: .warning,
+                        title: "Couldn't check all weather alerts",
+                        icon: "wifi.exclamationmark"
+                    )
                 }
             }
             .padding(12)
@@ -570,18 +578,18 @@ struct RoutePlannerView: View {
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 
-    private func isTripAlreadySaved(plan: RoutePlan) -> Bool {
-        savedTrips.contains { trip in
-            trip.originName == plan.origin.name && trip.destinationName == plan.destination.name
+    private func savedTrip(matching plan: RoutePlan) -> SavedTrip? {
+        savedTrips.first { trip in
+            trip.originName == plan.origin.name
+                && trip.originSubtitle == plan.origin.subtitle
+                && trip.destinationName == plan.destination.name
+                && trip.destinationSubtitle == plan.destination.subtitle
         }
     }
 
-    private func saveCurrentTrip(plan: RoutePlan) {
-        if let existing = savedTrips.first(where: {
-            $0.originName == plan.origin.name && $0.destinationName == plan.destination.name
-        }) {
-            existing.lastUsedAt = Date()
-            existing.isFavorite.toggle()
+    private func toggleSavedTrip(plan: RoutePlan) {
+        if let existing = savedTrip(matching: plan) {
+            modelContext.delete(existing)
         } else {
             let trip = SavedTrip(
                 title: "\(plan.origin.displayTitle) → \(plan.destination.displayTitle)",
