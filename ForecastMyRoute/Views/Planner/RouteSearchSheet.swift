@@ -44,10 +44,11 @@ struct RouteSearchSheet: View {
                                     .autocorrectionDisabled()
                                     .onTapGesture { activeField = .origin }
                                     .onChange(of: originText) { _, newValue in
-                                        if activeField == .origin {
-                                            selectedOrigin = nil
-                                            searchCompleter.queryFragment = newValue
-                                        }
+                                        // Ignore changes made by picking a place; only typing clears it.
+                                        guard newValue != selectedOrigin?.displayTitle else { return }
+                                        activeField = .origin
+                                        selectedOrigin = nil
+                                        searchCompleter.queryFragment = newValue
                                     }
                             }
 
@@ -66,10 +67,10 @@ struct RouteSearchSheet: View {
                                     .autocorrectionDisabled()
                                     .onTapGesture { activeField = .destination }
                                     .onChange(of: destinationText) { _, newValue in
-                                        if activeField == .destination {
-                                            selectedDestination = nil
-                                            searchCompleter.queryFragment = newValue
-                                        }
+                                        guard newValue != selectedDestination?.displayTitle else { return }
+                                        activeField = .destination
+                                        selectedDestination = nil
+                                        searchCompleter.queryFragment = newValue
                                     }
                             }
 

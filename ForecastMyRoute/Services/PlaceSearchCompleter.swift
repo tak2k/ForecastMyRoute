@@ -27,6 +27,7 @@ final class PlaceSearchCompleter: NSObject, MKLocalSearchCompleterDelegate {
     }
 
     func clear() {
+        completer.cancel()
         queryFragment = ""
         suggestions = []
     }
@@ -78,6 +79,8 @@ final class PlaceSearchCompleter: NSObject, MKLocalSearchCompleterDelegate {
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         let results = completer.results
         Task { @MainActor in
+            // Results can still arrive after the field was cleared or a place was picked.
+            guard !self.queryFragment.isEmpty else { return }
             self.suggestions = Array(results.prefix(8))
         }
     }

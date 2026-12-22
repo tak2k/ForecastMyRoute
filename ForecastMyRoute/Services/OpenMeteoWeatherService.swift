@@ -5,6 +5,7 @@ enum WeatherServiceError: LocalizedError {
     case badResponse(Int)
     case emptyWaypoints
     case mismatchedResponseCount
+    case forecastUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -16,6 +17,8 @@ enum WeatherServiceError: LocalizedError {
             return "No route points were available for weather forecasting."
         case .mismatchedResponseCount:
             return "Received incomplete weather data for the route."
+        case .forecastUnavailable:
+            return "No forecast is available for part of this drive. Try an earlier departure time."
         }
     }
 }
@@ -42,14 +45,9 @@ struct OpenMeteoWeatherService: WeatherProviding {
         }
 
         let url = try buildBatchURL(for: waypoints)
-        let driveEnd = departureDate.addingTimeInterval(totalDuration)
 
         async let weatherDataTask: (Data, URLResponse) = session.data(from: url)
-        async let alertsTask = alertService.fetchAlerts(
-            for: waypoints,
-            driveStart: departureDate,
-            driveEnd: driveEnd
-        )
+        async let alertsTask = alertService.fetchAlerts(for: waypoints)
 
         let (data, response) = try await weatherDataTask
         guard let http = response as? HTTPURLResponse else {
@@ -64,27 +62,40 @@ struct OpenMeteoWeatherService: WeatherProviding {
             throw WeatherServiceError.mismatchedResponseCount
         }
 
-        let alerts = await alertsTask
-        let forecasts = Self.buildForecasts(
+        let alertLookup = await alertsTask
+        guard let forecasts = Self.buildForecasts(
             waypoints: waypoints,
             responses: locationResponses,
             departureOffsetSeconds: 0,
-            alerts: alerts
-        )
+            alertsByWaypointID: alertLookup.alertsByWaypointID
+        ) else {
+            throw WeatherServiceError.forecastUnavailable
+        }
 
         let comparisons = Self.buildDepartureComparisons(
             waypoints: waypoints,
             responses: locationResponses,
             baseDeparture: departureDate,
             totalDuration: totalDuration,
-            offsetsHours: [0, 1, 2, 3, 6, 12, 24]
+            offsetsHours: [0, 1, 2, 3, 6, 12, 24],
+            alertsByWaypointID: alertLookup.alertsByWaypointID
         )
 
         return RouteWeatherResult(
             forecasts: forecasts,
-            alerts: alerts,
+            alerts: Self.uniqueAlerts(in: forecasts),
+            alertCheckFailed: alertLookup.checkFailed,
             departureComparisons: comparisons
         )
+    }
+
+    /// Every alert the drive passes through, listed once each with the most severe first.
+    static func uniqueAlerts(in forecasts: [WaypointForecast]) -> [WeatherAlert] {
+        var seenIDs = Set<String>()
+        return forecasts
+            .flatMap(\.alerts)
+            .filter { seenIDs.insert($0.id).inserted }
+            .sorted { $0.severity > $1.severity }
     }
 
     private func buildBatchURL(for waypoints: [RouteWaypoint]) throws -> URL {
@@ -100,7 +111,8 @@ struct OpenMeteoWeatherService: WeatherProviding {
                 value: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,visibility,is_day"
             ),
             URLQueryItem(name: "timezone", value: "GMT"),
-            URLQueryItem(name: "forecast_days", value: "7")
+            // Departures can be 6 days out, plus the +24h comparison and the drive itself.
+            URLQueryItem(name: "forecast_days", value: "10")
         ]
 
         guard let url = components?.url else {
@@ -118,20 +130,27 @@ struct OpenMeteoWeatherService: WeatherProviding {
         return [single]
     }
 
+    /// Returns nil when any checkpoint has no forecast for its arrival time.
     static func buildForecasts(
         waypoints: [RouteWaypoint],
         responses: [OpenMeteoLocationResponse],
         departureOffsetSeconds: TimeInterval,
-        alerts: [WeatherAlert]
-    ) -> [WaypointForecast] {
-        let parsedDatesCache: [[Date]] = responses.map { parseOpenMeteoDates($0.hourly.time) }
+        alertsByWaypointID: [UUID: [WeatherAlert]]
+    ) -> [WaypointForecast]? {
+        guard waypoints.count == responses.count else { return nil }
 
-        return zip(waypoints.indices, waypoints).map { idx, waypoint in
-            let response = responses[idx]
+        var forecasts: [WaypointForecast] = []
+        forecasts.reserveCapacity(waypoints.count)
+
+        for (waypoint, response) in zip(waypoints, responses) {
             let hourly = response.hourly
-            let dates = parsedDatesCache[idx]
+            let dates = parseOpenMeteoDates(hourly.time)
             let shiftedETA = waypoint.eta.addingTimeInterval(departureOffsetSeconds)
-            let hourIndex = nearestHourIndex(for: shiftedETA, in: dates)
+            guard let hourIndex = nearestHourIndex(for: shiftedETA, in: dates),
+                  let temperature = hourly.temperature2m.safeValue(at: hourIndex),
+                  let weatherCode = hourly.weatherCode?.safeValue(at: hourIndex) else {
+                return nil
+            }
 
             let shiftedWaypoint = RouteWaypoint(
                 id: waypoint.id,
@@ -145,28 +164,29 @@ struct OpenMeteoWeatherService: WeatherProviding {
                 isDestination: waypoint.isDestination
             )
 
-            let relevantAlerts = alerts.filter {
+            let relevantAlerts = (alertsByWaypointID[waypoint.id] ?? []).filter {
                 $0.overlaps(
                     start: shiftedETA.addingTimeInterval(-1800),
                     end: shiftedETA.addingTimeInterval(1800)
                 )
             }
 
-            return WaypointForecast(
+            forecasts.append(WaypointForecast(
                 waypoint: shiftedWaypoint,
-                temperatureCelsius: hourly.temperature2m.safeValue(at: hourIndex) ?? 15.0,
-                apparentTemperatureCelsius: hourly.apparentTemperature?.safeValue(at: hourIndex)
-                    ?? hourly.temperature2m.safeValue(at: hourIndex) ?? 15.0,
+                temperatureCelsius: temperature,
+                apparentTemperatureCelsius: hourly.apparentTemperature?.safeValue(at: hourIndex) ?? temperature,
                 precipitationProbability: hourly.precipitationProbability?.safeValue(at: hourIndex) ?? 0,
                 precipitationMM: hourly.precipitation?.safeValue(at: hourIndex) ?? 0.0,
                 windSpeedKmh: hourly.windSpeed10m?.safeValue(at: hourIndex) ?? 0.0,
                 windGustsKmh: hourly.windGusts10m?.safeValue(at: hourIndex) ?? 0.0,
                 visibilityMeters: hourly.visibility?.safeValue(at: hourIndex),
-                weatherCode: hourly.weatherCode?.safeValue(at: hourIndex) ?? 0,
+                weatherCode: weatherCode,
                 isDay: (hourly.isDay?.safeValue(at: hourIndex) ?? 1) == 1,
                 alerts: relevantAlerts
-            )
+            ))
         }
+
+        return forecasts
     }
 
     static func buildDepartureComparisons(
@@ -174,17 +194,18 @@ struct OpenMeteoWeatherService: WeatherProviding {
         responses: [OpenMeteoLocationResponse],
         baseDeparture: Date,
         totalDuration: TimeInterval,
-        offsetsHours: [Int]
+        offsetsHours: [Int],
+        alertsByWaypointID: [UUID: [WeatherAlert]] = [:]
     ) -> [DepartureComparison] {
         offsetsHours.compactMap { offsetHours in
             let offsetSeconds = TimeInterval(offsetHours) * 3600.0
-            let shiftedForecasts = buildForecasts(
+            // Skip departure times the forecast doesn't fully cover instead of guessing.
+            guard let shiftedForecasts = buildForecasts(
                 waypoints: waypoints,
                 responses: responses,
                 departureOffsetSeconds: offsetSeconds,
-                alerts: []
-            )
-            guard !shiftedForecasts.isEmpty else { return nil }
+                alertsByWaypointID: alertsByWaypointID
+            ), !shiftedForecasts.isEmpty else { return nil }
 
             let score = computeSafetyScore(for: shiftedForecasts)
             let worstSeverity = shiftedForecasts.map(\.effectiveSeverity).max() ?? .clear
@@ -202,16 +223,22 @@ struct OpenMeteoWeatherService: WeatherProviding {
             let departure = baseDeparture.addingTimeInterval(offsetSeconds)
             let arrival = departure.addingTimeInterval(totalDuration)
 
+            let topAlert = uniqueAlerts(in: shiftedForecasts).first { $0.severity >= .moderate }
+
             let summary: String
             switch worstSeverity {
+            case .caution, .severe:
+                if let topAlert {
+                    summary = "\(topAlert.event) along part of the route"
+                } else if worstSeverity == .caution {
+                    summary = "\(dominantCondition.title) expected (up to \(maxPrecip)% precip)"
+                } else {
+                    summary = "\(dominantCondition.title) hazard along part of the route"
+                }
             case .clear:
                 summary = "Clear roads throughout the drive"
             case .moderate:
                 summary = "Mostly fair conditions en route"
-            case .caution:
-                summary = "\(dominantCondition.title) expected (up to \(maxPrecip)% precip)"
-            case .severe:
-                summary = "\(dominantCondition.title) hazard along part of the route"
             }
 
             return DepartureComparison(
@@ -267,18 +294,12 @@ struct OpenMeteoWeatherService: WeatherProviding {
         return isoStrings.compactMap { formatter.date(from: $0) }
     }
 
-    static func nearestHourIndex(for target: Date, in dates: [Date]) -> Int {
-        guard !dates.isEmpty else { return 0 }
-        var bestIndex = 0
-        var bestDiff = abs(dates[0].timeIntervalSince(target))
-        for idx in 1..<dates.count {
-            let diff = abs(dates[idx].timeIntervalSince(target))
-            if diff < bestDiff {
-                bestDiff = diff
-                bestIndex = idx
-            }
-        }
-        return bestIndex
+    /// Returns nil when `target` is more than an hour outside the available forecast.
+    static func nearestHourIndex(for target: Date, in dates: [Date]) -> Int? {
+        guard let bestIndex = dates.indices.min(by: {
+            abs(dates[$0].timeIntervalSince(target)) < abs(dates[$1].timeIntervalSince(target))
+        }) else { return nil }
+        return abs(dates[bestIndex].timeIntervalSince(target)) <= 3600 ? bestIndex : nil
     }
 }
 

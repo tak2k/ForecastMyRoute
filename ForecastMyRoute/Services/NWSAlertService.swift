@@ -1,5 +1,12 @@
 import Foundation
 
+/// Alerts found along a route, kept with the checkpoint each one was issued for.
+struct RouteAlertLookup: Sendable {
+    var alertsByWaypointID: [UUID: [WeatherAlert]] = [:]
+    /// True when at least one checkpoint could not be checked, so "no alerts" can't be trusted.
+    var checkFailed: Bool = false
+}
+
 struct NWSAlertService: Sendable {
     private let session: URLSession
 
@@ -7,44 +14,36 @@ struct NWSAlertService: Sendable {
         self.session = session
     }
 
-    func fetchAlerts(
-        for waypoints: [RouteWaypoint],
-        driveStart: Date,
-        driveEnd: Date
-    ) async -> [WeatherAlert] {
-        let usWaypoints = waypoints.filter { isLikelyUSCoordinate($0.coordinate) }
-        guard !usWaypoints.isEmpty else { return [] }
+    /// Looks up active and upcoming alerts at every US checkpoint. Results are not filtered by time,
+    /// so the same lookup can be reused to compare different departure times.
+    func fetchAlerts(for waypoints: [RouteWaypoint]) async -> RouteAlertLookup {
+        var lookup = RouteAlertLookup()
 
-        let sampled = selectRepresentativeWaypoints(from: usWaypoints, maxCount: 4)
-        let windowEnd = driveEnd.addingTimeInterval(3600)
-
-        var seenIDs = Set<String>()
-        var combined: [WeatherAlert] = []
-
-        await withTaskGroup(of: [WeatherAlert].self) { group in
-            for waypoint in sampled {
+        await withTaskGroup(of: (UUID, [WeatherAlert]?).self) { group in
+            for waypoint in waypoints where isLikelyUSCoordinate(waypoint.coordinate) {
                 group.addTask {
-                    await fetchAlertsForPoint(waypoint.coordinate)
+                    (waypoint.id, await fetchAlertsForPoint(waypoint.coordinate))
                 }
             }
 
-            for await batch in group {
-                for alert in batch where alert.overlaps(start: driveStart, end: windowEnd) {
-                    if seenIDs.insert(alert.id).inserted {
-                        combined.append(alert)
-                    }
+            for await (waypointID, alerts) in group {
+                if let alerts {
+                    lookup.alertsByWaypointID[waypointID] = alerts
+                } else {
+                    lookup.checkFailed = true
                 }
             }
         }
 
-        return combined.sorted { $0.severity > $1.severity }
+        return lookup
     }
 
-    private func fetchAlertsForPoint(_ coordinate: Coordinate) async -> [WeatherAlert] {
+    /// Returns nil when the check failed, and an empty array when there are no alerts.
+    private func fetchAlertsForPoint(_ coordinate: Coordinate) async -> [WeatherAlert]? {
         let lat = String(format: "%.4f", coordinate.latitude)
         let lon = String(format: "%.4f", coordinate.longitude)
         guard let url = URL(string: "https://api.weather.gov/alerts/active?point=\(lat),\(lon)") else {
-            return []
+            return nil
         }
 
         var request = URLRequest(url: url)
@@ -54,12 +53,13 @@ struct NWSAlertService: Sendable {
 
         do {
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                return []
-            }
+            guard let http = response as? HTTPURLResponse else { return nil }
+            // NWS answers 400 "out of bounds" for points outside the US, such as in Canada or Mexico.
+            if http.statusCode == 400 { return [] }
+            guard (200...299).contains(http.statusCode) else { return nil }
             return try Self.parseAlerts(from: data)
         } catch {
-            return []
+            return nil
         }
     }
 
@@ -87,24 +87,16 @@ struct NWSAlertService: Sendable {
                 descriptionText: props.description ?? "",
                 instruction: props.instruction,
                 areaDescription: props.areaDesc ?? "Along route",
-                effective: parseDate(props.effective ?? props.onset),
-                expires: parseDate(props.expires ?? props.ends)
+                // `onset`/`ends` describe the weather itself. `effective`/`expires` only describe
+                // the message, which is usually replaced by a newer one before the event is over.
+                effective: parseDate(props.onset) ?? parseDate(props.effective),
+                expires: parseDate(props.ends) ?? parseDate(props.expires)
             )
         }
     }
 
     private func isLikelyUSCoordinate(_ coordinate: Coordinate) -> Bool {
         (18.0...72.0).contains(coordinate.latitude) && (-179.5 ... -64.0).contains(coordinate.longitude)
-    }
-
-    private func selectRepresentativeWaypoints(from waypoints: [RouteWaypoint], maxCount: Int) -> [RouteWaypoint] {
-        guard waypoints.count > maxCount else { return waypoints }
-        var selected: [RouteWaypoint] = []
-        for idx in 0..<maxCount {
-            let position = Int(round(Double(idx) * Double(waypoints.count - 1) / Double(maxCount - 1)))
-            selected.append(waypoints[position])
-        }
-        return selected
     }
 }
 

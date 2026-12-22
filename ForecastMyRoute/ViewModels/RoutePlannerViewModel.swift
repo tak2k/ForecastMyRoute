@@ -109,7 +109,7 @@ struct SampleRoutePreset: Identifiable {
 final class RoutePlannerViewModel {
     private let routeService: RouteService
     private let weatherService: any WeatherProviding
-    private let poiService: RoutePOIService
+    private let poiService: any StopSearching
 
     var origin: RouteLocation?
     var destination: RouteLocation?
@@ -135,16 +135,17 @@ final class RoutePlannerViewModel {
 
     var isLoadingRoute: Bool = false
     var loadingStatusText: String = ""
-    var isLoadingStops: Bool = false
+    var isLoadingStops: Bool { !stopsTasks.isEmpty }
     var errorMessage: String?
 
     private var routeTask: Task<Void, Never>?
-    private var stopsTask: Task<Void, Never>?
+    /// One search per category, so starting one never cancels another.
+    private var stopsTasks: [StopCategory: Task<Void, Never>] = [:]
 
     init(
         routeService: RouteService = RouteService(),
         weatherService: any WeatherProviding = OpenMeteoWeatherService(),
-        poiService: RoutePOIService = RoutePOIService()
+        poiService: any StopSearching = RoutePOIService()
     ) {
         self.routeService = routeService
         self.weatherService = weatherService
@@ -165,7 +166,7 @@ final class RoutePlannerViewModel {
         }
 
         routeTask?.cancel()
-        stopsTask?.cancel()
+        cancelStopSearches()
         errorMessage = nil
         isLoadingRoute = true
         loadingStatusText = "Calculating driving route..."
@@ -176,7 +177,6 @@ final class RoutePlannerViewModel {
         let activeDeparture = departureDate
         let intervalMinutes = settings.checkpointIntervalMinutes
         let detourMeters = settings.maxDetourMeters
-        let categoriesToReload = enabledStopCategories
 
         routeTask = Task {
             do {
@@ -252,9 +252,13 @@ final class RoutePlannerViewModel {
                     segments: segments,
                     forecasts: namedForecasts,
                     alerts: weatherResult.alerts,
+                    alertCheckFailed: weatherResult.alertCheckFailed,
                     departureComparisons: weatherResult.departureComparisons
                 )
 
+                // Drop anything found for the previous route while this one was loading.
+                self.cancelStopSearches()
+                self.stopsByCategory = [:]
                 self.routePlan = plan
                 self.isLoadingRoute = false
                 self.loadingStatusText = ""
@@ -262,12 +266,12 @@ final class RoutePlannerViewModel {
                     self.cameraPosition = .region(plan.boundingRegion)
                 }
 
-                if !categoriesToReload.isEmpty {
-                    self.loadStops(for: categoriesToReload, maxDetourMeters: detourMeters)
-                }
+                self.loadStops(for: self.enabledStopCategories, maxDetourMeters: detourMeters)
             } catch is CancellationError {
                 return
             } catch {
+                // A replaced request can fail with URLError.cancelled; the newer one owns the UI now.
+                if Task.isCancelled { return }
                 self.isLoadingRoute = false
                 self.loadingStatusText = ""
                 self.errorMessage = error.localizedDescription
@@ -303,7 +307,7 @@ final class RoutePlannerViewModel {
             }
         } else {
             enabledStopCategories.insert(category)
-            if stopsByCategory[category] == nil {
+            if stopsByCategory[category] == nil && stopsTasks[category] == nil {
                 loadStops(for: [category], maxDetourMeters: settings.maxDetourMeters)
             }
         }
@@ -313,36 +317,41 @@ final class RoutePlannerViewModel {
         if enabledStopCategories.isEmpty {
             enabledStopCategories = Set(StopCategory.allCases)
         }
-        let missing = enabledStopCategories.filter { stopsByCategory[$0] == nil }
+        let missing = enabledStopCategories.filter { stopsByCategory[$0] == nil && stopsTasks[$0] == nil }
         if !missing.isEmpty {
             loadStops(for: missing, maxDetourMeters: settings.maxDetourMeters)
         }
     }
 
     func refreshStops(settings: AppSettings) {
+        cancelStopSearches()
         stopsByCategory = [:]
         guard !enabledStopCategories.isEmpty else { return }
         loadStops(for: enabledStopCategories, maxDetourMeters: settings.maxDetourMeters)
     }
 
     private func loadStops(for categories: Set<StopCategory>, maxDetourMeters: Double) {
-        guard let plan = routePlan, !categories.isEmpty else { return }
-        stopsTask?.cancel()
-        isLoadingStops = true
+        guard let plan = routePlan else { return }
 
-        stopsTask = Task {
-            let results = await poiService.searchStops(
-                for: plan,
-                categories: categories,
-                maxDetourMeters: maxDetourMeters
-            )
-            if Task.isCancelled { return }
+        for category in categories {
+            stopsTasks[category]?.cancel()
+            stopsTasks[category] = Task {
+                let results = await poiService.searchStops(
+                    for: plan,
+                    categories: [category],
+                    maxDetourMeters: maxDetourMeters
+                )
+                if Task.isCancelled { return }
 
-            for category in categories {
-                stopsByCategory[category] = results.filter { $0.category == category }
+                stopsByCategory[category] = results
+                stopsTasks[category] = nil
             }
-            isLoadingStops = false
         }
+    }
+
+    private func cancelStopSearches() {
+        stopsTasks.values.forEach { $0.cancel() }
+        stopsTasks = [:]
     }
 
     func focusOn(coordinate: Coordinate, spanDelta: Double = 0.22) {
@@ -371,7 +380,7 @@ final class RoutePlannerViewModel {
 
     func clearRoute() {
         routeTask?.cancel()
-        stopsTask?.cancel()
+        cancelStopSearches()
         routePlan = nil
         stopsByCategory = [:]
         selectedForecast = nil
