@@ -16,18 +16,22 @@ struct StopsListView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            // Category filter chips inside list
+        VStack(spacing: 0) {
+            // Bootstrap Button Group Filter Bar
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    filterChip(title: "All (\(viewModel.visibleStops.count))", isSelected: selectedCategoryFilter == nil) {
+                HStack(spacing: 6) {
+                    filterButton(
+                        title: "All (\(viewModel.visibleStops.count))",
+                        tint: BSColor.primary,
+                        isSelected: selectedCategoryFilter == nil
+                    ) {
                         selectedCategoryFilter = nil
                     }
 
                     ForEach(StopCategory.allCases) { category in
                         let isEnabled = viewModel.enabledStopCategories.contains(category)
                         let count = viewModel.stopsByCategory[category]?.count ?? 0
-                        filterChip(
+                        filterButton(
                             title: "\(category.shortName) (\(count))",
                             icon: category.sfSymbol,
                             tint: category.tintColor,
@@ -40,73 +44,81 @@ struct StopsListView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
+            .background(BSColor.tertiaryBackground)
+
+            Divider().overlay(BSColor.border)
 
             if viewModel.isLoadingStops && filteredStops.isEmpty {
                 VStack(spacing: 10) {
                     ProgressView()
+                        .tint(BSColor.primary)
                     Text("Searching gas stations, restaurants & hotels along your route...")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BSColor.mutedText)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(24)
             } else if filteredStops.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "mappin.slash")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                    Text("No stops found within \(settings.formatDistance(settings.maxDetourMeters)) of the route.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                VStack(spacing: 12) {
+                    BSAlertBanner(
+                        variant: .info,
+                        title: "No Stops Loaded",
+                        message: "Tap below to search gas stations, restaurants, and hotels within \(settings.formatDistance(settings.maxDetourMeters)) of your route.",
+                        icon: "info.circle.fill"
+                    )
+
                     Button("Search Along Route") {
                         viewModel.ensureAllStopsLoaded(settings: settings)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    .buttonStyle(BSButtonStyle(variant: .primary, size: .sm))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(24)
+                .padding(16)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(filteredStops) { stop in
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(filteredStops.enumerated()), id: \.element.id) { index, stop in
                             stopRow(stop)
+                            if index < filteredStops.count - 1 {
+                                Divider().overlay(BSColor.border)
+                            }
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 12)
                 }
             }
         }
     }
 
-    private func filterChip(
+    private func filterButton(
         title: String,
         icon: String? = nil,
-        tint: Color = .accentColor,
+        tint: Color,
         isSelected: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.caption2.weight(.semibold))
+                        .font(.caption2.weight(.bold))
                 }
                 Text(title)
                     .font(.caption.weight(.semibold))
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .foregroundStyle(isSelected ? .white : .primary)
+            .padding(.vertical, 5)
+            .foregroundStyle(isSelected ? .white : BSColor.bodyText)
             .background(
-                isSelected ? AnyShapeStyle(tint) : AnyShapeStyle(Color(.secondarySystemBackground)),
-                in: Capsule()
+                isSelected ? tint : BSColor.bodyBackground,
+                in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                    .stroke(isSelected ? tint : BSColor.border, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -119,33 +131,37 @@ struct StopsListView: View {
         } label: {
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(stop.category.tintColor.opacity(0.16))
-                        .frame(width: 40, height: 40)
+                    RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                        .fill(stop.category.tintColor.opacity(0.14))
+                        .frame(width: 38, height: 38)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                                .stroke(stop.category.tintColor.opacity(0.35), lineWidth: 1)
+                        )
                     Image(systemName: stop.category.sfSymbol)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(stop.category.tintColor)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(stop.name)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(BSColor.bodyText)
                         .lineLimit(1)
 
                     Text(stop.address)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BSColor.mutedText)
                         .lineLimit(1)
 
                     HStack(spacing: 8) {
                         Text("At \(settings.formatDistance(stop.distanceAlongRouteMeters))")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(BSColor.mutedText)
 
-                        Text("+\(settings.formatDistance(stop.distanceFromRouteMeters)) off route")
+                        Text("+\(settings.formatDistance(stop.distanceFromRouteMeters)) off")
                             .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(BSColor.mutedText)
 
                         if let forecast = stop.nearestForecast {
                             HStack(spacing: 2) {
@@ -153,18 +169,18 @@ struct StopsListView: View {
                                     .symbolRenderingMode(.multicolor)
                                 Text(settings.formatTemperature(forecast.temperatureCelsius))
                             }
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(BSColor.bodyText)
                         }
                     }
                 }
 
                 Spacer()
 
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: 5) {
                     Text(settings.formatTime(stop.estimatedArrival))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(BSColor.mutedText)
 
                     Button {
                         NavigationHandoffService.openDirections(
@@ -174,16 +190,15 @@ struct StopsListView: View {
                             preferredApp: settings.preferredMapsApp
                         )
                     } label: {
-                        Image(systemName: "arrow.triangle.turn.up.right.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(Color.accentColor)
+                        Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BSButtonStyle(variant: .primary, outlined: true, size: .sm))
                     .accessibilityLabel("Navigate to \(stop.name)")
                 }
             }
-            .padding(10)
-            .background(Color(.secondarySystemBackground).opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(BSColor.bodyBackground)
         }
         .buttonStyle(.plain)
     }

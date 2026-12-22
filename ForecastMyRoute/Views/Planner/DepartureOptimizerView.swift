@@ -13,101 +13,93 @@ struct DepartureOptimizerView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                Text("Compare leaving now vs. later to dodge storms, heavy rain, or strong winds along this exact route.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
+                BSAlertBanner(
+                    variant: .info,
+                    title: "Departure Weather Comparison",
+                    message: "Compare leaving now vs. later to avoid heavy rain, snow, or strong gusts along this route.",
+                    icon: "clock.badge.checkmark"
+                )
 
                 ForEach(plan.departureComparisons) { option in
                     let isBest = option.id == bestWindowID
                     let isCurrent = option.offsetHours == 0
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .center) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(option.offsetHours == 0 ? "Selected Time" : "+\(option.offsetHours)h Later")
-                                        .font(.subheadline.weight(.bold))
+                    VStack(alignment: .leading, spacing: 0) {
+                        // Card header strip
+                        HStack(spacing: 8) {
+                            Text(option.offsetHours == 0 ? "Selected Time" : "+\(option.offsetHours)h Later")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(BSColor.bodyText)
 
-                                    if isBest {
-                                        Text("BEST")
-                                            .font(.caption2.weight(.heavy))
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Color.green, in: Capsule())
-                                    }
-                                }
-
-                                Text("Leave \(settings.formatDayAndTime(option.departureDate)) → Arrive \(settings.formatTime(option.arrivalDate))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                            if isBest {
+                                BSBadge(text: "BEST", variant: .success, pill: false)
+                            }
+                            if isCurrent {
+                                BSBadge(text: "ACTIVE", variant: .secondary, pill: false)
                             }
 
                             Spacer()
 
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("\(option.safetyScore)")
-                                    .font(.title3.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(option.worstSeverity.color)
-                                Text("Score")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.secondary.opacity(0.18))
-                                Capsule()
-                                    .fill(option.worstSeverity.color)
-                                    .frame(width: geo.size.width * CGFloat(option.safetyScore) / 100.0)
-                            }
-                        }
-                        .frame(height: 6)
-
-                        HStack(spacing: 12) {
-                            Text(option.summary)
-                                .font(.caption)
-                                .foregroundStyle(.primary)
-                                .lineLimit(2)
-
-                            Spacer()
-
-                            if !isCurrent {
-                                Button("Use Time") {
-                                    viewModel.applyDepartureDate(option.departureDate, settings: settings)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.mini)
-                            }
-                        }
-
-                        HStack(spacing: 12) {
-                            Label(
-                                settings.formatTemperatureRange(min: option.minTempCelsius, max: option.maxTempCelsius),
-                                systemImage: "thermometer.medium"
+                            BSBadge(
+                                text: "\(option.safetyScore) / 100",
+                                variant: option.worstSeverity.bsVariant,
+                                pill: true
                             )
-                            Label("Peak precip \(option.maxPrecipitationProbability)%", systemImage: "drop.fill")
                         }
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(isBest ? BSColor.success.opacity(0.1) : BSColor.tertiaryBackground)
+
+                        Divider().overlay(BSColor.border)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Leave \(settings.formatDayAndTime(option.departureDate)) → Arrive \(settings.formatTime(option.arrivalDate))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(BSColor.mutedText)
+
+                            BSProgressBar(
+                                value: Double(option.safetyScore),
+                                color: option.worstSeverity.color,
+                                height: 8
+                            )
+
+                            HStack(spacing: 10) {
+                                Text(option.summary)
+                                    .font(.caption)
+                                    .foregroundStyle(BSColor.bodyText)
+                                    .lineLimit(2)
+
+                                Spacer()
+
+                                if !isCurrent {
+                                    Button("Use Time") {
+                                        viewModel.applyDepartureDate(option.departureDate, settings: settings)
+                                    }
+                                    .buttonStyle(BSButtonStyle(variant: isBest ? .success : .primary, outlined: !isBest, size: .sm))
+                                }
+                            }
+
+                            HStack(spacing: 12) {
+                                Label(
+                                    settings.formatTemperatureRange(min: option.minTempCelsius, max: option.maxTempCelsius),
+                                    systemImage: "thermometer.medium"
+                                )
+                                Label("Peak precip \(option.maxPrecipitationProbability)%", systemImage: "drop.fill")
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(BSColor.mutedText)
+                        }
+                        .padding(12)
                     }
-                    .padding(12)
-                    .background(
-                        Color(.secondarySystemBackground).opacity(isBest ? 0.95 : 0.7),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
+                    .background(BSColor.bodyBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(isBest ? Color.green.opacity(0.55) : Color.clear, lineWidth: 1.5)
+                        RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous)
+                            .stroke(isBest ? BSColor.success : BSColor.border, lineWidth: isBest ? 1.5 : 1)
                     )
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 12)
+            .padding(12)
         }
     }
 }

@@ -15,42 +15,44 @@ struct WeatherTimelineView: View {
                         viewModel.focusOn(coordinate: forecast.waypoint.coordinate, spanDelta: 0.25)
                     } label: {
                         HStack(alignment: .top, spacing: 12) {
-                            // Vertical route spine
+                            // Vertical route progress spine
                             VStack(spacing: 0) {
                                 Rectangle()
-                                    .fill(index == 0 ? Color.clear : forecast.effectiveSeverity.color.opacity(0.6))
+                                    .fill(index == 0 ? Color.clear : forecast.effectiveSeverity.color.opacity(0.65))
                                     .frame(width: 3, height: 12)
 
                                 ZStack {
-                                    Circle()
+                                    RoundedRectangle(cornerRadius: BSRadius.sm, style: .continuous)
                                         .fill(forecast.effectiveSeverity.color)
                                         .frame(width: 14, height: 14)
                                     if forecast.waypoint.isOrigin || forecast.waypoint.isDestination {
                                         Circle()
                                             .fill(.white)
-                                            .frame(width: 6, height: 6)
+                                            .frame(width: 5, height: 5)
                                     }
                                 }
 
                                 Rectangle()
-                                    .fill(index == plan.forecasts.count - 1 ? Color.clear : forecast.effectiveSeverity.color.opacity(0.6))
+                                    .fill(index == plan.forecasts.count - 1 ? Color.clear : forecast.effectiveSeverity.color.opacity(0.65))
                                     .frame(width: 3)
-                                    .frame(minHeight: 42)
+                                    .frame(minHeight: 40)
                             }
 
-                            // Checkpoint card content
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .center, spacing: 6) {
                                     Text(forecast.waypoint.localityName)
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(BSColor.bodyText)
                                         .lineLimit(1)
 
                                     Spacer()
 
-                                    Text(settings.formatTime(forecast.waypoint.eta))
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                    BSBadge(
+                                        text: settings.formatTime(forecast.waypoint.eta),
+                                        variant: .light,
+                                        subtle: false,
+                                        pill: false
+                                    )
                                 }
 
                                 HStack(spacing: 10) {
@@ -58,24 +60,24 @@ struct WeatherTimelineView: View {
                                         .symbolRenderingMode(.multicolor)
                                         .font(.title3)
 
-                                    VStack(alignment: .leading, spacing: 1) {
+                                    VStack(alignment: .leading, spacing: 3) {
                                         Text(forecast.condition.title)
-                                            .font(.caption.weight(.medium))
-                                            .foregroundStyle(.primary)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(BSColor.bodyText)
 
                                         HStack(spacing: 8) {
                                             Label("\(forecast.precipitationProbability)%", systemImage: "drop.fill")
-                                                .font(.caption2)
-                                                .foregroundStyle(forecast.precipitationProbability >= 40 ? .cyan : .secondary)
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(forecast.precipitationProbability >= 40 ? BSColor.primary : BSColor.mutedText)
 
                                             Label(settings.formatWindSpeed(kmh: forecast.windSpeedKmh), systemImage: "wind")
                                                 .font(.caption2)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(BSColor.mutedText)
 
                                             if !forecast.waypoint.isOrigin {
                                                 Text(settings.formatDistance(forecast.waypoint.distanceFromStartMeters))
                                                     .font(.caption2)
-                                                    .foregroundStyle(.tertiary)
+                                                    .foregroundStyle(BSColor.mutedText)
                                             }
                                         }
                                     }
@@ -84,32 +86,44 @@ struct WeatherTimelineView: View {
 
                                     Text(settings.formatTemperature(forecast.temperatureCelsius))
                                         .font(.title3.weight(.bold).monospacedDigit())
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(BSColor.bodyText)
                                 }
 
                                 if let advisory = forecast.roadAdvisory {
-                                    Text(advisory)
-                                        .font(.caption2)
-                                        .foregroundStyle(forecast.effectiveSeverity == .severe ? .red : .orange)
-                                        .lineLimit(2)
-                                        .padding(.top, 2)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: forecast.effectiveSeverity.badgeIcon)
+                                            .font(.caption2)
+                                        Text(advisory)
+                                            .font(.caption2.weight(.medium))
+                                            .lineLimit(2)
+                                    }
+                                    .foregroundStyle(forecast.effectiveSeverity.bsVariant.subtleForeground)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(
+                                        forecast.effectiveSeverity.bsVariant.subtleBackground,
+                                        in: RoundedRectangle(cornerRadius: BSRadius.sm, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: BSRadius.sm, style: .continuous)
+                                            .stroke(forecast.effectiveSeverity.bsVariant.subtleBorder, lineWidth: 1)
+                                    )
                                 }
                             }
-                            .padding(.vertical, 8)
-                            .padding(.trailing, 4)
+                            .padding(.vertical, 10)
                         }
                         .padding(.horizontal, 14)
+                        .background(BSColor.bodyBackground)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
                     if index < plan.forecasts.count - 1 {
-                        Divider()
-                            .padding(.leading, 40)
+                        Divider().overlay(BSColor.border)
                     }
                 }
             }
-            .padding(.bottom, 12)
         }
     }
 }

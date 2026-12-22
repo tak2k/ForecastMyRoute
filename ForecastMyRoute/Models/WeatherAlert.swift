@@ -32,13 +32,22 @@ enum AlertSeverity: String, Codable, Hashable, Comparable, Sendable {
         lhs.rank < rhs.rank
     }
 
+    var bsVariant: BSVariant {
+        switch self {
+        case .extreme, .severe: return .danger
+        case .moderate: return .warning
+        case .minor: return .info
+        case .unknown: return .secondary
+        }
+    }
+
     var color: Color {
         switch self {
-        case .extreme: return .purple
-        case .severe: return .red
-        case .moderate: return .orange
-        case .minor: return .yellow
-        case .unknown: return .gray
+        case .extreme: return BSColor.indigo
+        case .severe: return BSColor.danger
+        case .moderate: return BSColor.warning
+        case .minor: return BSColor.info
+        case .unknown: return BSColor.secondary
         }
     }
 }

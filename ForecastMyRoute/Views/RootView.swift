@@ -32,6 +32,7 @@ struct RootView: View {
                 }
                 .tag(AppTab.settings)
         }
+        .tint(BSColor.primary)
         .onAppear {
             locationService.requestLocation()
         }

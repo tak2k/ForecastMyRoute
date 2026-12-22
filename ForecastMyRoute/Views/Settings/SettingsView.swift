@@ -8,62 +8,177 @@ struct SettingsView: View {
     private let checkpointIntervals: [Int] = [30, 45, 60]
 
     var body: some View {
-        @Bindable var bindableSettings = settings
+        VStack(spacing: 0) {
+            // Bootstrap Dark Navbar
+            HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "gearshape.fill")
+                        .foregroundStyle(BSColor.primary)
+                    Text("Settings")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                BSBadge(text: "v\(appVersionString)", variant: .secondary, pill: false)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(BSColor.navbarBackground)
 
-        NavigationStack {
-            Form {
-                Section("Units") {
-                    Picker("Temperature", selection: $bindableSettings.temperatureUnit) {
-                        ForEach(TemperatureUnit.allCases) { unit in
-                            Text(unit.title).tag(unit)
+            ScrollView {
+                VStack(spacing: 14) {
+                    // Units Card
+                    BSCard(headerTitle: "Measurement Units", headerIcon: "ruler.fill") {
+                        VStack(alignment: .leading, spacing: 14) {
+                            settingGroup(title: "Temperature") {
+                                bootstrapButtonGroup(
+                                    options: TemperatureUnit.allCases,
+                                    selected: settings.temperatureUnit,
+                                    label: { $0.title }
+                                ) { unit in
+                                    settings.temperatureUnit = unit
+                                }
+                            }
+
+                            Divider().overlay(BSColor.border)
+
+                            settingGroup(title: "Distance & Wind Speed") {
+                                bootstrapButtonGroup(
+                                    options: DistanceUnit.allCases,
+                                    selected: settings.distanceUnit,
+                                    label: { $0.title }
+                                ) { unit in
+                                    settings.distanceUnit = unit
+                                }
+                            }
                         }
+                        .padding(14)
                     }
 
-                    Picker("Distance & Wind", selection: $bindableSettings.distanceUnit) {
-                        ForEach(DistanceUnit.allCases) { unit in
-                            Text(unit.title).tag(unit)
+                    // Route & Stops Card
+                    BSCard(headerTitle: "Route & Stop Discovery", headerIcon: "fuelpump.fill") {
+                        VStack(alignment: .leading, spacing: 14) {
+                            settingGroup(title: "Weather Checkpoint Spacing") {
+                                bootstrapButtonGroup(
+                                    options: checkpointIntervals,
+                                    selected: settings.checkpointIntervalMinutes,
+                                    label: { "\($0) min" }
+                                ) { minutes in
+                                    settings.checkpointIntervalMinutes = minutes
+                                }
+                            }
+
+                            Divider().overlay(BSColor.border)
+
+                            settingGroup(title: "Max Stop Detour Radius") {
+                                bootstrapButtonGroup(
+                                    options: detourOptions,
+                                    selected: settings.maxDetourMiles,
+                                    label: { settings.formatDistance($0 * 1609.344) }
+                                ) { miles in
+                                    settings.maxDetourMiles = miles
+                                    viewModel.refreshStops(settings: settings)
+                                }
+                            }
+
+                            Text("Controls how frequently weather checkpoints are sampled along your route and how far off the highway gas stations, restaurants, and hotels are searched.")
+                                .font(.caption)
+                                .foregroundStyle(BSColor.mutedText)
+                        }
+                        .padding(14)
+                    }
+
+                    // Turn-by-Turn Handoff Card
+                    BSCard(headerTitle: "Turn-by-Turn Navigation", headerIcon: "arrow.triangle.turn.up.right.diamond.fill") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            settingGroup(title: "Default Maps App") {
+                                bootstrapButtonGroup(
+                                    options: PreferredMapsApp.allCases,
+                                    selected: settings.preferredMapsApp,
+                                    label: { $0.title }
+                                ) { app in
+                                    settings.preferredMapsApp = app
+                                }
+                            }
+                        }
+                        .padding(14)
+                    }
+
+                    // Attribution Card
+                    BSCard(headerTitle: "Data Sources & Attribution", headerIcon: "info.circle.fill") {
+                        VStack(spacing: 0) {
+                            infoRow(label: "Maps, Routing & Stops", value: "Apple MapKit")
+                            Divider().overlay(BSColor.border)
+                            infoRow(label: "En-Route Weather", value: "Open-Meteo")
+                            Divider().overlay(BSColor.border)
+                            infoRow(label: "US Severe Alerts", value: "National Weather Service")
+                            Divider().overlay(BSColor.border)
+                            infoRow(label: "UI Style", value: "Bootstrap 5")
                         }
                     }
                 }
+                .padding(16)
+            }
+            .background(BSColor.tertiaryBackground)
+        }
+    }
 
-                Section {
-                    Picker("Weather Checkpoint Spacing", selection: $bindableSettings.checkpointIntervalMinutes) {
-                        ForEach(checkpointIntervals, id: \.self) { minutes in
-                            Text("Every \(minutes) min").tag(minutes)
-                        }
-                    }
+    private func settingGroup<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(BSColor.mutedText)
+            content()
+        }
+    }
 
-                    Picker("Max Stop Detour", selection: $bindableSettings.maxDetourMiles) {
-                        ForEach(detourOptions, id: \.self) { miles in
-                            Text(settings.formatDistance(miles * 1609.344)).tag(miles)
-                        }
-                    }
-                    .onChange(of: settings.maxDetourMiles) { _, _ in
-                        viewModel.refreshStops(settings: settings)
-                    }
-                } header: {
-                    Text("Route & Stops")
-                } footer: {
-                    Text("Controls how frequently weather checkpoints are sampled along your route and how far off the highway gas stations, restaurants, and hotels are searched.")
+    private func bootstrapButtonGroup<T: Hashable>(
+        options: [T],
+        selected: T,
+        label: @escaping (T) -> String,
+        onSelect: @escaping (T) -> Void
+    ) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.element) { index, option in
+                let isSelected = option == selected
+
+                Button {
+                    onSelect(option)
+                } label: {
+                    Text(label(option))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isSelected ? .white : BSColor.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 6)
+                        .background(isSelected ? BSColor.primary : BSColor.bodyBackground)
                 }
+                .buttonStyle(.plain)
 
-                Section("Turn-by-Turn Handoff") {
-                    Picker("Default Maps App", selection: $bindableSettings.preferredMapsApp) {
-                        ForEach(PreferredMapsApp.allCases) { app in
-                            Text(app.title).tag(app)
-                        }
-                    }
-                }
-
-                Section("Data Sources & Attribution") {
-                    LabeledContent("Maps, Routing & Stops", value: "Apple MapKit")
-                    LabeledContent("En-Route Weather", value: "Open-Meteo")
-                    LabeledContent("US Severe Alerts", value: "National Weather Service")
-                    LabeledContent("App Version", value: appVersionString)
+                if index < options.count - 1 {
+                    Rectangle()
+                        .fill(BSColor.primary.opacity(0.6))
+                        .frame(width: 1)
                 }
             }
-            .navigationTitle("Settings")
         }
+        .clipShape(RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                .stroke(BSColor.primary, lineWidth: 1)
+        )
+    }
+
+    private func infoRow(label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(BSColor.bodyText)
+            Spacer()
+            BSBadge(text: value, variant: .light, pill: false)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
     }
 
     private var appVersionString: String {

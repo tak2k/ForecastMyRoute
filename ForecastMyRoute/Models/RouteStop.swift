@@ -41,11 +41,19 @@ enum StopCategory: String, CaseIterable, Identifiable, Codable, Hashable, Sendab
         }
     }
 
+    var bsVariant: BSVariant {
+        switch self {
+        case .gasStation: return .success
+        case .restaurant: return .warning
+        case .hotel: return .primary
+        }
+    }
+
     var tintColor: Color {
         switch self {
-        case .gasStation: return Color(red: 0.16, green: 0.67, blue: 0.42)
-        case .restaurant: return Color(red: 0.94, green: 0.45, blue: 0.18)
-        case .hotel: return Color(red: 0.42, green: 0.36, blue: 0.88)
+        case .gasStation: return BSColor.success
+        case .restaurant: return BSColor.orange
+        case .hotel: return BSColor.indigo
         }
     }
 

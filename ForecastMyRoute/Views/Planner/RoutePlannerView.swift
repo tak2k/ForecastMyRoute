@@ -19,21 +19,25 @@ struct RoutePlannerView: View {
     var body: some View {
         @Bindable var bindableVM = viewModel
 
-        ZStack(alignment: .top) {
-            RouteMapView()
-                .ignoresSafeArea(edges: .top)
+        VStack(spacing: 0) {
+            bootstrapNavbar
 
-            if isRegularWidth {
-                regularOverlayLayout
-            } else {
-                compactOverlayLayout
-            }
+            ZStack(alignment: .top) {
+                RouteMapView()
 
-            if viewModel.isLoadingRoute {
-                loadingBanner
-                    .padding(.top, isRegularWidth ? 20 : 132)
+                if isRegularWidth {
+                    regularOverlayLayout
+                } else {
+                    compactOverlayLayout
+                }
+
+                if viewModel.isLoadingRoute {
+                    loadingBanner
+                        .padding(.top, 14)
+                }
             }
         }
+        .background(BSColor.tertiaryBackground)
         .sheet(isPresented: $bindableVM.showSearchSheet) {
             RouteSearchSheet()
         }
@@ -69,31 +73,83 @@ struct RoutePlannerView: View {
         }
     }
 
+    // MARK: - Bootstrap Dark Navbar (.navbar.navbar-dark.bg-dark)
+
+    private var bootstrapNavbar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                        .fill(BSColor.primary)
+                        .frame(width: 32, height: 32)
+                    Image(systemName: "cloud.sun.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("ForecastMyRoute")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+
+                    if let origin = viewModel.origin, let destination = viewModel.destination {
+                        Text("\(origin.displayTitle) → \(destination.displayTitle)")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .lineLimit(1)
+                    } else {
+                        Text("En-route weather & road stops")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.68))
+                    }
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Button {
+                viewModel.showSearchSheet = true
+            } label: {
+                Label(
+                    viewModel.routePlan == nil ? "Plan Route" : "Edit Route",
+                    systemImage: "magnifyingglass"
+                )
+            }
+            .buttonStyle(BSButtonStyle(variant: .primary, size: .sm))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(BSColor.navbarBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 1)
+        }
+    }
+
     // MARK: - iPad / Regular Width Overlay Layout
 
     private var regularOverlayLayout: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(spacing: 12) {
-                searchHeaderCard
-
+        HStack(alignment: .top, spacing: 14) {
+            VStack(spacing: 10) {
                 if let plan = viewModel.routePlan {
-                    stopFilterPills
+                    stopFilterToolbar
                     routeDetailsCard(plan: plan)
                         .frame(maxHeight: .infinity)
                 } else {
                     emptyWelcomeCard
                 }
             }
-            .frame(width: 390)
+            .frame(width: 396)
             .padding(.top, 12)
-            .padding(.leading, 16)
-            .padding(.bottom, 16)
+            .padding(.leading, 14)
+            .padding(.bottom, 14)
 
             Spacer()
 
             mapFloatingControls
                 .padding(.top, 12)
-                .padding(.trailing, 16)
+                .padding(.trailing, 14)
         }
     }
 
@@ -101,19 +157,15 @@ struct RoutePlannerView: View {
 
     private var compactOverlayLayout: some View {
         VStack(spacing: 10) {
-            VStack(spacing: 8) {
-                searchHeaderCard
-
-                if viewModel.routePlan != nil {
-                    HStack(spacing: 8) {
-                        stopFilterPills
-                        Spacer(minLength: 0)
-                        mapStyleMenuButton
-                    }
+            if viewModel.routePlan != nil {
+                HStack(spacing: 8) {
+                    stopFilterToolbar
+                    Spacer(minLength: 0)
+                    mapStyleMenuButton
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
 
             Spacer()
 
@@ -127,63 +179,11 @@ struct RoutePlannerView: View {
         }
     }
 
-    // MARK: - Floating Route Header
+    // MARK: - Stop Filter Button Group (.btn-group)
 
-    private var searchHeaderCard: some View {
-        Button {
-            viewModel.showSearchSheet = true
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(Color.accentColor.opacity(0.15))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: "road.lanes.curved.right")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    if let origin = viewModel.origin, let destination = viewModel.destination {
-                        Text("\(origin.displayTitle) → \(destination.displayTitle)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        Text("Depart \(settings.formatDayAndTime(viewModel.departureDate))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("ForecastMyRoute")
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-
-                        Text("Tap to enter start, destination & departure time")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(8)
-                    .background(Color.accentColor.opacity(0.12), in: Circle())
-            }
-            .padding(12)
-            .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Stop Filter Pills (Gas, Restaurants, Hotels)
-
-    private var stopFilterPills: some View {
+    private var stopFilterToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(StopCategory.allCases) { category in
                     let isActive = viewModel.enabledStopCategories.contains(category)
                     let count = viewModel.stopsByCategory[category]?.count ?? 0
@@ -191,9 +191,9 @@ struct RoutePlannerView: View {
                     Button {
                         viewModel.toggleStopCategory(category, settings: settings)
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: category.sfSymbol)
-                                .font(.caption.weight(.semibold))
+                                .font(.caption2.weight(.bold))
                             Text(category.shortName)
                                 .font(.caption.weight(.semibold))
                             if isActive && count > 0 {
@@ -201,17 +201,21 @@ struct RoutePlannerView: View {
                                     .font(.caption2.weight(.bold))
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
-                                    .background(.white.opacity(0.25), in: Capsule())
+                                    .background(.white.opacity(0.26), in: RoundedRectangle(cornerRadius: BSRadius.sm, style: .continuous))
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .foregroundStyle(isActive ? .white : .primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .foregroundStyle(isActive ? .white : BSColor.bodyText)
                         .background(
-                            isActive ? AnyShapeStyle(category.tintColor) : AnyShapeStyle(.ultraThickMaterial),
-                            in: Capsule()
+                            isActive ? category.tintColor : BSColor.bodyBackground,
+                            in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
                         )
-                        .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                                .stroke(isActive ? category.tintColor : BSColor.border, lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
                     }
                     .buttonStyle(.plain)
                 }
@@ -219,48 +223,63 @@ struct RoutePlannerView: View {
                 if viewModel.isLoadingStops {
                     ProgressView()
                         .controlSize(.small)
-                        .padding(8)
-                        .background(.ultraThickMaterial, in: Circle())
+                        .padding(7)
+                        .background(BSColor.bodyBackground, in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                                .stroke(BSColor.border, lineWidth: 1)
+                        )
                 }
             }
             .padding(.vertical, 2)
         }
     }
 
-    // MARK: - Map Controls
+    // MARK: - Map Controls (Bootstrap Vertical Button Group)
 
     private var mapFloatingControls: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             mapStyleMenuButton
 
             if viewModel.routePlan != nil {
+                Divider().overlay(BSColor.border)
+
                 Button {
                     viewModel.recenterOnRoute()
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(.ultraThickMaterial, in: Circle())
-                        .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(BSColor.bodyText)
+                        .frame(width: 38, height: 38)
+                        .background(BSColor.bodyBackground)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Fit entire route on map")
             }
 
             if let current = locationService.currentCoordinate {
+                Divider().overlay(BSColor.border)
+
                 Button {
                     viewModel.focusOn(coordinate: current, spanDelta: 0.25)
                 } label: {
                     Image(systemName: "location.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(.ultraThickMaterial, in: Circle())
-                        .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(BSColor.primary)
+                        .frame(width: 38, height: 38)
+                        .background(BSColor.bodyBackground)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Center on current location")
             }
         }
+        .frame(width: 38)
+        .clipShape(RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                .stroke(BSColor.border, lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
     }
 
     private var mapStyleMenuButton: some View {
@@ -277,119 +296,138 @@ struct RoutePlannerView: View {
             }
         } label: {
             Image(systemName: "map.fill")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(BSColor.bodyText)
                 .frame(width: 38, height: 38)
-                .background(.ultraThickMaterial, in: Circle())
-                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                .background(BSColor.bodyBackground, in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                        .stroke(BSColor.border, lineWidth: 1)
+                )
         }
         .accessibilityLabel("Change map style")
     }
 
-    // MARK: - Empty Welcome Card
+    // MARK: - Empty Welcome Card (.card + .list-group)
 
     private var emptyWelcomeCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Map Your Drive & Weather")
-                    .font(.title3.bold())
-                Text("See ETA-matched forecasts, severe weather alerts, and gas, food, and hotel stops along your route.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+        BSCard(headerTitle: "Map Your Drive & Weather", headerIcon: "map.fill") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Check ETA-matched weather forecasts, severe alerts, and nearby gas stations, restaurants, and hotels along your drive.")
+                    .font(.caption)
+                    .foregroundStyle(BSColor.mutedText)
 
-            Button {
-                viewModel.showSearchSheet = true
-            } label: {
-                Label("Plan a Drive", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .buttonStyle(.borderedProminent)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Button {
+                    viewModel.showSearchSheet = true
+                } label: {
+                    Label("Start Planning a Drive", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill")
+                }
+                .buttonStyle(BSButtonStyle(variant: .primary, size: .md, fullWidth: true))
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("TRY A SAMPLE ROAD TRIP")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("SAMPLE ROAD TRIPS")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(BSColor.mutedText)
 
-                ForEach(SampleRoutePreset.presets) { preset in
-                    Button {
-                        viewModel.loadPreset(preset, settings: settings)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(preset.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text(preset.subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                    VStack(spacing: 0) {
+                        ForEach(Array(SampleRoutePreset.presets.enumerated()), id: \.element.id) { index, preset in
+                            Button {
+                                viewModel.loadPreset(preset, settings: settings)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(preset.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(BSColor.bodyText)
+                                        Text(preset.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(BSColor.mutedText)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(BSColor.primary)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(BSColor.bodyBackground)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                            .buttonStyle(.plain)
+
+                            if index < SampleRoutePreset.presets.count - 1 {
+                                Divider().overlay(BSColor.border)
+                            }
                         }
-                        .padding(10)
-                        .background(Color(.secondarySystemBackground).opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .clipShape(RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                            .stroke(BSColor.border, lineWidth: 1)
+                    )
                 }
             }
+            .padding(14)
         }
-        .padding(16)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
     }
 
-    // MARK: - Compact Bottom Drawer (iPhone)
+    // MARK: - Compact Bottom Drawer (iPhone Bootstrap Card)
 
     private func compactBottomDrawer(plan: RoutePlan) -> some View {
         VStack(spacing: 0) {
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                withAnimation(.easeInOut(duration: 0.25)) {
                     isCompactDrawerExpanded.toggle()
                 }
             } label: {
-                VStack(spacing: 6) {
-                    Capsule()
-                        .fill(Color.secondary.opacity(0.45))
-                        .frame(width: 40, height: 5)
-                        .padding(.top, 8)
+                HStack {
+                    Text(isCompactDrawerExpanded ? "Collapse Route Details" : "Expand Route Details")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(BSColor.mutedText)
+                    Spacer()
+                    Image(systemName: isCompactDrawerExpanded ? "chevron.down" : "chevron.up")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(BSColor.primary)
                 }
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(BSColor.tertiaryBackground)
             }
             .buttonStyle(.plain)
 
+            Divider().overlay(BSColor.border)
+
             routeDetailsCard(plan: plan, compactMode: true)
-                .frame(maxHeight: isCompactDrawerExpanded ? 460 : 210)
+                .frame(maxHeight: isCompactDrawerExpanded ? 460 : 215)
         }
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 16, y: -2)
-        .padding(.horizontal, 8)
-        .padding(.bottom, 6)
+        .background(BSColor.bodyBackground)
+        .clipShape(RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous)
+                .stroke(BSColor.border, lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.14), radius: 10, y: -2)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
     }
 
-    // MARK: - Route Details Card (Shared by iPad Sidebar & iPhone Drawer)
+    // MARK: - Route Details Card (.card + .nav-tabs)
 
     private func routeDetailsCard(plan: RoutePlan, compactMode: Bool = false) -> some View {
-        @Bindable var bindableVM = viewModel
         let isSaved = isTripAlreadySaved(plan: plan)
 
-        return VStack(spacing: 10) {
-            // Summary metrics header
+        return VStack(spacing: 0) {
+            // Card summary header
             VStack(spacing: 8) {
-                HStack(alignment: .center, spacing: 10) {
-                    Label(plan.overallSeverity.label, systemImage: plan.overallSeverity.badgeIcon)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(plan.overallSeverity.color, in: Capsule())
+                HStack(alignment: .center, spacing: 8) {
+                    BSBadge(
+                        text: plan.overallSeverity.label,
+                        icon: plan.overallSeverity.badgeIcon,
+                        variant: plan.overallSeverity.bsVariant
+                    )
 
-                    Text("\(settings.formatDuration(plan.expectedTravelTimeSeconds)) • \(settings.formatDistance(plan.totalDistanceMeters))")
+                    Text("\(settings.formatDuration(plan.expectedTravelTimeSeconds)) · \(settings.formatDistance(plan.totalDistanceMeters))")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(BSColor.bodyText)
                         .lineLimit(1)
 
                     Spacer()
@@ -398,10 +436,8 @@ struct RoutePlannerView: View {
                         saveCurrentTrip(plan: plan)
                     } label: {
                         Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isSaved ? Color.accentColor : .secondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BSButtonStyle(variant: isSaved ? .primary : .secondary, outlined: !isSaved, size: .sm))
                     .accessibilityLabel("Save trip")
 
                     Button {
@@ -413,75 +449,52 @@ struct RoutePlannerView: View {
                         )
                     } label: {
                         Label("Go", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                            .font(.caption.weight(.bold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.accentColor, in: Capsule())
-                            .foregroundStyle(.white)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BSButtonStyle(variant: .success, size: .sm))
                 }
 
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     if let minC = plan.minTempCelsius, let maxC = plan.maxTempCelsius {
                         Label(settings.formatTemperatureRange(min: minC, max: maxC), systemImage: "thermometer.medium")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(BSColor.mutedText)
                     }
 
-                    Label("Peak precip \(plan.maxPrecipitationProbability)%", systemImage: "drop.fill")
+                    Label("Precip \(plan.maxPrecipitationProbability)%", systemImage: "drop.fill")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(plan.maxPrecipitationProbability >= 50 ? .cyan : .secondary)
+                        .foregroundStyle(plan.maxPrecipitationProbability >= 50 ? BSColor.primary : BSColor.mutedText)
 
                     Spacer()
 
                     Text("ETA \(settings.formatTime(plan.arrivalDate))")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BSColor.bodyText)
                 }
 
                 if !plan.alerts.isEmpty {
                     Button {
                         viewModel.showAlertsSheet = true
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.white)
-                            Text("\(plan.alerts.count) Active Weather Alert\(plan.alerts.count == 1 ? "" : "s") En Route")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.red.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        BSAlertBanner(
+                            variant: .danger,
+                            title: "\(plan.alerts.count) Active Weather Alert\(plan.alerts.count == 1 ? "" : "s") En Route",
+                            icon: "exclamationmark.triangle.fill",
+                            trailingChevron: true
+                        )
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, compactMode ? 6 : 14)
+            .padding(12)
+            .background(BSColor.tertiaryBackground)
 
-            // Segmented tab bar
-            Picker("Route Section", selection: $bindableVM.selectedSheetTab) {
-                ForEach(PlannerSheetTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 14)
-            .onChange(of: viewModel.selectedSheetTab) { _, newTab in
-                if newTab == .stops {
-                    viewModel.ensureAllStopsLoaded(settings: settings)
-                }
-            }
+            Divider().overlay(BSColor.border)
 
-            Divider()
+            // Bootstrap Nav Tabs (.nav.nav-tabs)
+            bootstrapNavTabs
 
-            // Content body
+            Divider().overlay(BSColor.border)
+
             Group {
                 switch viewModel.selectedSheetTab {
                 case .timeline:
@@ -493,27 +506,68 @@ struct RoutePlannerView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(BSColor.bodyBackground)
         }
-        .background(
-            compactMode
-                ? AnyShapeStyle(Color.clear)
-                : AnyShapeStyle(.ultraThickMaterial),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        .background(BSColor.bodyBackground)
+        .clipShape(RoundedRectangle(cornerRadius: compactMode ? 0 : BSRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: compactMode ? 0 : BSRadius.lg, style: .continuous)
+                .stroke(compactMode ? Color.clear : BSColor.border, lineWidth: 1)
         )
-        .shadow(color: compactMode ? .clear : .black.opacity(0.16), radius: 14, y: 6)
+        .shadow(color: compactMode ? .clear : .black.opacity(0.1), radius: 8, y: 3)
+    }
+
+    private var bootstrapNavTabs: some View {
+        HStack(spacing: 0) {
+            ForEach(PlannerSheetTab.allCases) { tab in
+                let isSelected = viewModel.selectedSheetTab == tab
+
+                Button {
+                    viewModel.selectedSheetTab = tab
+                    if tab == .stops {
+                        viewModel.ensureAllStopsLoaded(settings: settings)
+                    }
+                } label: {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.icon)
+                                .font(.caption2.weight(.semibold))
+                            Text(tab.title)
+                                .font(.caption.weight(isSelected ? .bold : .medium))
+                        }
+                        .foregroundStyle(isSelected ? BSColor.primary : BSColor.mutedText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(isSelected ? BSColor.bodyBackground : BSColor.tertiaryBackground)
+
+                        Rectangle()
+                            .fill(isSelected ? BSColor.primary : Color.clear)
+                            .frame(height: 2.5)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(BSColor.tertiaryBackground)
     }
 
     private var loadingBanner: some View {
         HStack(spacing: 10) {
             ProgressView()
                 .controlSize(.small)
+                .tint(BSColor.primary)
             Text(viewModel.loadingStatusText.isEmpty ? "Updating route..." : viewModel.loadingStatusText)
                 .font(.caption.weight(.semibold))
+                .foregroundStyle(BSColor.bodyText)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThickMaterial, in: Capsule())
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(BSColor.bodyBackground, in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                .stroke(BSColor.primary.opacity(0.45), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 
     private func isTripAlreadySaved(plan: RoutePlan) -> Bool {

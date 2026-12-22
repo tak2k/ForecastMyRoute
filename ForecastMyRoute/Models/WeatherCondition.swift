@@ -28,12 +28,21 @@ enum WeatherSeverity: Int, Codable, Hashable, Comparable, Sendable, CaseIterable
         }
     }
 
+    var bsVariant: BSVariant {
+        switch self {
+        case .clear: return .primary
+        case .moderate: return .success
+        case .caution: return .warning
+        case .severe: return .danger
+        }
+    }
+
     var color: Color {
         switch self {
-        case .clear: return Color(red: 0.06, green: 0.65, blue: 0.91)
-        case .moderate: return Color(red: 0.24, green: 0.72, blue: 0.56)
-        case .caution: return Color(red: 0.96, green: 0.62, blue: 0.04)
-        case .severe: return Color(red: 0.92, green: 0.26, blue: 0.26)
+        case .clear: return BSColor.primary
+        case .moderate: return BSColor.success
+        case .caution: return BSColor.warning
+        case .severe: return BSColor.danger
         }
     }
 

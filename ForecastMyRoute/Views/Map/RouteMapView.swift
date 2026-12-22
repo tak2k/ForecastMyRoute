@@ -12,9 +12,9 @@ struct RouteMapView: View {
             UserAnnotation()
 
             if let plan = viewModel.routePlan {
-                // Dark road casing underneath colored segments for crisp contrast
+                // Subtle dark road outline underneath Bootstrap severity route segments
                 MapPolyline(coordinates: plan.polylineCoordinates.map(\.clCoordinate))
-                    .stroke(Color.black.opacity(0.28), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                    .stroke(BSColor.dark.opacity(0.32), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
 
                 ForEach(plan.segments) { segment in
                     MapPolyline(coordinates: segment.coordinates.map(\.clCoordinate))
@@ -24,7 +24,7 @@ struct RouteMapView: View {
                         )
                 }
 
-                // En-route Gas, Restaurant, and Hotel stops
+                // Gas stations, restaurants, and hotels along the route
                 ForEach(viewModel.visibleStops) { stop in
                     Annotation(stop.name, coordinate: stop.coordinate.clCoordinate, anchor: .bottom) {
                         Button {
@@ -41,7 +41,7 @@ struct RouteMapView: View {
                     .annotationTitles(.hidden)
                 }
 
-                // ETA-matched weather checkpoints along the drive
+                // ETA-matched weather checkpoints along the route
                 ForEach(plan.forecasts) { forecast in
                     Annotation(forecast.waypoint.localityName, coordinate: forecast.waypoint.coordinate.clCoordinate, anchor: .bottom) {
                         Button {
@@ -77,38 +77,41 @@ private struct WeatherPinView: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: forecast.condition.sfSymbol(isDay: forecast.isDay))
                     .symbolRenderingMode(.multicolor)
                     .font(.system(size: 14, weight: .semibold))
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text(temperatureText)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(BSColor.bodyText)
 
                     Text(etaText)
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BSColor.mutedText)
                 }
 
                 if forecast.precipitationProbability >= 30 {
                     Text("\(forecast.precipitationProbability)%")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.cyan)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(BSColor.dark)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(BSColor.info, in: RoundedRectangle(cornerRadius: BSRadius.sm, style: .continuous))
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(BSColor.bodyBackground, in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
                     .stroke(
-                        isSelected ? Color.accentColor : forecast.effectiveSeverity.color,
-                        lineWidth: isSelected ? 2.5 : 1.75
+                        isSelected ? BSColor.primary : forecast.effectiveSeverity.color,
+                        lineWidth: isSelected ? 2.5 : 1.5
                     )
             )
-            .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+            .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
             .scaleEffect(isSelected ? 1.08 : 1.0)
 
             Circle()
@@ -124,18 +127,19 @@ private struct StopPinView: View {
     let isSelected: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Circle()
-                    .fill(stop.category.tintColor)
-                    .frame(width: isSelected ? 34 : 28, height: isSelected ? 34 : 28)
-                    .overlay(Circle().stroke(.white, lineWidth: 2))
-                    .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+        ZStack {
+            RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                .fill(stop.category.tintColor)
+                .frame(width: isSelected ? 34 : 28, height: isSelected ? 34 : 28)
+                .overlay(
+                    RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                        .stroke(.white, lineWidth: 2)
+                )
+                .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
 
-                Image(systemName: stop.category.sfSymbol)
-                    .font(.system(size: isSelected ? 14 : 12, weight: .bold))
-                    .foregroundStyle(.white)
-            }
+            Image(systemName: stop.category.sfSymbol)
+                .font(.system(size: isSelected ? 14 : 12, weight: .bold))
+                .foregroundStyle(.white)
         }
     }
 }

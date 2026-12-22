@@ -8,53 +8,71 @@ struct RouteAlertsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(alerts) { alert in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(alert.event)
-                                .font(.headline)
-                            Spacer()
-                            Text(alert.severity.rawValue.capitalized)
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(alert.severity.color, in: Capsule())
-                        }
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(alerts) { alert in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(alert.severity.bsVariant.foregroundOnSolid)
+                                Text(alert.event)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(alert.severity.bsVariant.foregroundOnSolid)
+                                Spacer()
+                                BSBadge(
+                                    text: alert.severity.rawValue.uppercased(),
+                                    variant: .dark,
+                                    pill: false
+                                )
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(alert.severity.color)
 
-                        Text(alert.headline)
-                            .font(.subheadline.weight(.medium))
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(alert.headline)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BSColor.bodyText)
 
-                        if let expires = alert.expires {
-                            Label("Until \(settings.formatDayAndTime(expires))", systemImage: "clock")
+                                HStack(spacing: 12) {
+                                    if let expires = alert.expires {
+                                        Label("Until \(settings.formatDayAndTime(expires))", systemImage: "clock")
+                                    }
+                                    Label(alert.areaDescription, systemImage: "map")
+                                        .lineLimit(1)
+                                }
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                                .foregroundStyle(BSColor.mutedText)
 
-                        Label(alert.areaDescription, systemImage: "map")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                                if !alert.descriptionText.isEmpty {
+                                    Divider().overlay(BSColor.border)
+                                    Text(alert.descriptionText)
+                                        .font(.caption)
+                                        .foregroundStyle(BSColor.bodyText)
+                                }
 
-                        if !alert.descriptionText.isEmpty {
-                            Text(alert.descriptionText)
-                                .font(.caption)
-                                .foregroundStyle(.primary)
-                                .padding(.top, 2)
+                                if let instruction = alert.instruction, !instruction.isEmpty {
+                                    BSAlertBanner(
+                                        variant: .warning,
+                                        title: "Safety Instructions",
+                                        message: instruction,
+                                        icon: "shield.lefthalf.filled"
+                                    )
+                                }
+                            }
+                            .padding(14)
                         }
-
-                        if let instruction = alert.instruction, !instruction.isEmpty {
-                            Text(instruction)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.orange)
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                        }
+                        .background(BSColor.bodyBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous)
+                                .stroke(alert.severity.color.opacity(0.6), lineWidth: 1)
+                        )
                     }
-                    .padding(.vertical, 6)
                 }
+                .padding(14)
             }
+            .background(BSColor.tertiaryBackground)
             .navigationTitle("Weather Alerts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

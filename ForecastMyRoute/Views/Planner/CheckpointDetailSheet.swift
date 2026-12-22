@@ -9,56 +9,58 @@ struct CheckpointDetailSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    // Hero weather header
-                    HStack(spacing: 16) {
-                        Image(systemName: forecast.condition.sfSymbol(isDay: forecast.isDay))
-                            .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 52))
+                VStack(alignment: .leading, spacing: 14) {
+                    // Weather Hero Card
+                    BSCard(headerTitle: "Forecast at ETA · \(settings.formatDayAndTime(forecast.waypoint.eta))", headerIcon: "clock.fill") {
+                        HStack(spacing: 16) {
+                            Image(systemName: forecast.condition.sfSymbol(isDay: forecast.isDay))
+                                .symbolRenderingMode(.multicolor)
+                                .font(.system(size: 48))
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(settings.formatTemperature(forecast.temperatureCelsius))
-                                .font(.system(size: 40, weight: .bold, design: .rounded))
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 8) {
+                                    Text(settings.formatTemperature(forecast.temperatureCelsius))
+                                        .font(.system(size: 36, weight: .bold))
+                                        .foregroundStyle(BSColor.bodyText)
 
-                            Text(forecast.condition.title)
-                                .font(.headline)
+                                    BSBadge(
+                                        text: forecast.effectiveSeverity.label,
+                                        icon: forecast.effectiveSeverity.badgeIcon,
+                                        variant: forecast.effectiveSeverity.bsVariant
+                                    )
+                                }
 
-                            Text("Feels like \(settings.formatTemperature(forecast.apparentTemperatureCelsius)) • ETA \(settings.formatDayAndTime(forecast.waypoint.eta))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                                Text(forecast.condition.title)
+                                    .font(.headline)
+                                    .foregroundStyle(BSColor.bodyText)
 
-                        Spacer()
-                    }
-                    .padding(16)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-                    if let advisory = forecast.roadAdvisory {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: forecast.effectiveSeverity.badgeIcon)
-                                .foregroundStyle(forecast.effectiveSeverity.color)
-                                .font(.title3)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Driving Advisory")
-                                    .font(.subheadline.weight(.bold))
-                                Text(advisory)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                Text("Feels like \(settings.formatTemperature(forecast.apparentTemperatureCelsius))")
+                                    .font(.caption)
+                                    .foregroundStyle(BSColor.mutedText)
                             }
+
+                            Spacer()
                         }
                         .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(forecast.effectiveSeverity.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
 
-                    // Weather metrics grid
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    if let advisory = forecast.roadAdvisory {
+                        BSAlertBanner(
+                            variant: forecast.effectiveSeverity.bsVariant,
+                            title: "Driving Advisory",
+                            message: advisory,
+                            icon: forecast.effectiveSeverity.badgeIcon
+                        )
+                    }
+
+                    // 2x2 Bootstrap Metric Cards
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                         metricCard(
                             title: "Precipitation",
                             value: "\(forecast.precipitationProbability)%",
                             subtitle: String(format: "%.1f mm/hr", forecast.precipitationMM),
                             icon: "drop.fill",
-                            tint: .cyan
+                            tint: BSColor.primary
                         )
 
                         metricCard(
@@ -66,7 +68,7 @@ struct CheckpointDetailSheet: View {
                             value: settings.formatWindSpeed(kmh: forecast.windSpeedKmh),
                             subtitle: "Gusts \(settings.formatWindSpeed(kmh: forecast.windGustsKmh))",
                             icon: "wind",
-                            tint: .teal
+                            tint: BSColor.success
                         )
 
                         metricCard(
@@ -74,7 +76,7 @@ struct CheckpointDetailSheet: View {
                             value: formattedVisibility,
                             subtitle: "Road sightline",
                             icon: "eye.fill",
-                            tint: .indigo
+                            tint: BSColor.indigo
                         )
 
                         metricCard(
@@ -82,41 +84,29 @@ struct CheckpointDetailSheet: View {
                             value: settings.formatDistance(forecast.waypoint.distanceFromStartMeters),
                             subtitle: "Elapsed \(settings.formatDuration(forecast.waypoint.expectedTravelTimeSeconds))",
                             icon: "road.lanes",
-                            tint: .blue
+                            tint: BSColor.secondary
                         )
                     }
 
                     if !forecast.alerts.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Active Weather Alerts")
-                                .font(.headline)
-
-                            ForEach(forecast.alerts) { alert in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        Text(alert.event)
-                                            .font(.subheadline.weight(.bold))
-                                        Spacer()
-                                        Text(alert.severity.rawValue.uppercased())
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(alert.severity.color, in: Capsule())
-                                    }
-
-                                    Text(alert.headline)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                        BSCard(headerTitle: "Active Weather Alerts", headerIcon: "exclamationmark.triangle.fill") {
+                            VStack(spacing: 10) {
+                                ForEach(forecast.alerts) { alert in
+                                    BSAlertBanner(
+                                        variant: alert.severity.bsVariant,
+                                        title: "\(alert.event) (\(alert.severity.rawValue.uppercased()))",
+                                        message: alert.headline,
+                                        icon: "exclamationmark.octagon.fill"
+                                    )
                                 }
-                                .padding(12)
-                                .background(alert.severity.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
+                            .padding(12)
                         }
                     }
                 }
-                .padding(16)
+                .padding(14)
             }
+            .background(BSColor.tertiaryBackground)
             .navigationTitle(forecast.waypoint.localityName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -146,13 +136,19 @@ struct CheckpointDetailSheet: View {
 
             Text(value)
                 .font(.title3.weight(.bold))
+                .foregroundStyle(BSColor.bodyText)
 
             Text(subtitle)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BSColor.mutedText)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(BSColor.bodyBackground)
+        .clipShape(RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous)
+                .stroke(BSColor.border, lineWidth: 1)
+        )
     }
 }

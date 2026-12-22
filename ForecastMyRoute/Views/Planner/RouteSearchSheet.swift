@@ -24,153 +24,174 @@ struct RouteSearchSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("Route") {
-                    HStack(spacing: 10) {
-                        Image(systemName: "circle.inset.filled")
-                            .foregroundStyle(.blue)
-                        TextField("Starting location", text: $originText)
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .onTapGesture { activeField = .origin }
-                            .onChange(of: originText) { _, newValue in
-                                if activeField == .origin {
+            ScrollView {
+                VStack(spacing: 14) {
+                    // Route Input Card
+                    BSCard(headerTitle: "Route Endpoints", headerIcon: "point.topleft.down.to.point.bottomright.curvepath.fill") {
+                        VStack(spacing: 10) {
+                            BSInputGroup(
+                                icon: "circle.inset.filled",
+                                iconColor: BSColor.primary,
+                                clearAction: originText.isEmpty ? nil : {
+                                    originText = ""
                                     selectedOrigin = nil
-                                    searchCompleter.queryFragment = newValue
+                                    activeField = .origin
+                                    searchCompleter.clear()
                                 }
+                            ) {
+                                TextField("Starting location", text: $originText)
+                                    .textInputAutocapitalization(.words)
+                                    .autocorrectionDisabled()
+                                    .onTapGesture { activeField = .origin }
+                                    .onChange(of: originText) { _, newValue in
+                                        if activeField == .origin {
+                                            selectedOrigin = nil
+                                            searchCompleter.queryFragment = newValue
+                                        }
+                                    }
                             }
 
-                        if !originText.isEmpty {
-                            Button {
-                                originText = ""
-                                selectedOrigin = nil
-                                activeField = .origin
-                                searchCompleter.clear()
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    HStack(spacing: 10) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .foregroundStyle(.red)
-                        TextField("Destination city or address", text: $destinationText)
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .onTapGesture { activeField = .destination }
-                            .onChange(of: destinationText) { _, newValue in
-                                if activeField == .destination {
+                            BSInputGroup(
+                                icon: "mappin.and.ellipse",
+                                iconColor: BSColor.danger,
+                                clearAction: destinationText.isEmpty ? nil : {
+                                    destinationText = ""
                                     selectedDestination = nil
-                                    searchCompleter.queryFragment = newValue
+                                    activeField = .destination
+                                    searchCompleter.clear()
                                 }
+                            ) {
+                                TextField("Destination city or address", text: $destinationText)
+                                    .textInputAutocapitalization(.words)
+                                    .autocorrectionDisabled()
+                                    .onTapGesture { activeField = .destination }
+                                    .onChange(of: destinationText) { _, newValue in
+                                        if activeField == .destination {
+                                            selectedDestination = nil
+                                            searchCompleter.queryFragment = newValue
+                                        }
+                                    }
                             }
 
-                        if !destinationText.isEmpty {
-                            Button {
-                                destinationText = ""
-                                selectedDestination = nil
-                                activeField = .destination
-                                searchCompleter.clear()
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                Button {
+                                    useCurrentLocation()
+                                } label: {
+                                    Label("Current Location", systemImage: "location.fill")
+                                }
+                                .buttonStyle(BSButtonStyle(variant: .primary, outlined: true, size: .sm))
+
+                                Spacer()
+
+                                Button {
+                                    swapFields()
+                                } label: {
+                                    Label("Swap", systemImage: "arrow.up.arrow.down")
+                                }
+                                .buttonStyle(BSButtonStyle(variant: .secondary, outlined: true, size: .sm))
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(14)
                     }
 
-                    HStack(spacing: 12) {
-                        Button {
-                            useCurrentLocation()
-                        } label: {
-                            Label("Use Current Location", systemImage: "location.fill")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    // Autocomplete Suggestions (.list-group)
+                    if !searchCompleter.suggestions.isEmpty {
+                        BSCard(
+                            headerTitle: activeField == .origin ? "Start Suggestions" : "Destination Suggestions",
+                            headerIcon: "magnifyingglass"
+                        ) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(searchCompleter.suggestions.enumerated()), id: \.element) { index, suggestion in
+                                    Button {
+                                        selectSuggestion(suggestion)
+                                    } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(suggestion.title)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(BSColor.bodyText)
+                                                if !suggestion.subtitle.isEmpty {
+                                                    Text(suggestion.subtitle)
+                                                        .font(.caption)
+                                                        .foregroundStyle(BSColor.mutedText)
+                                                }
+                                            }
+                                            Spacer()
+                                            Image(systemName: "arrow.up.left")
+                                                .font(.caption)
+                                                .foregroundStyle(BSColor.primary)
+                                        }
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 10)
+                                    }
+                                    .buttonStyle(.plain)
 
-                        Spacer()
-
-                        Button {
-                            swapFields()
-                        } label: {
-                            Label("Swap", systemImage: "arrow.up.arrow.down")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                }
-
-                if !searchCompleter.suggestions.isEmpty {
-                    Section(activeField == .origin ? "Start Suggestions" : "Destination Suggestions") {
-                        ForEach(searchCompleter.suggestions, id: \.self) { suggestion in
-                            Button {
-                                selectSuggestion(suggestion)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(suggestion.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    if !suggestion.subtitle.isEmpty {
-                                        Text(suggestion.subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                    if index < searchCompleter.suggestions.count - 1 {
+                                        Divider().overlay(BSColor.border)
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                Section("Departure Time") {
-                    DatePicker(
-                        "Leave At",
-                        selection: $selectedDeparture,
-                        in: Date().addingTimeInterval(-300)...Date().addingTimeInterval(6 * 24 * 3600),
-                        displayedComponents: [.date, .hourAndMinute]
-                    )
+                    // Departure Time Card
+                    BSCard(headerTitle: "Departure Time", headerIcon: "clock.fill") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            DatePicker(
+                                "Leave At",
+                                selection: $selectedDeparture,
+                                in: Date().addingTimeInterval(-300)...Date().addingTimeInterval(6 * 24 * 3600),
+                                displayedComponents: [.date, .hourAndMinute]
+                            )
+                            .font(.subheadline.weight(.medium))
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            quickDepartureChip("Now", date: Date())
-                            quickDepartureChip("+2 hr", date: Date().addingTimeInterval(2 * 3600))
-                            quickDepartureChip("+4 hr", date: Date().addingTimeInterval(4 * 3600))
-                            quickDepartureChip("Tomorrow 8 AM", date: tomorrowAtEightAM())
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    quickDepartureChip("Now", date: Date())
+                                    quickDepartureChip("+2 hr", date: Date().addingTimeInterval(2 * 3600))
+                                    quickDepartureChip("+4 hr", date: Date().addingTimeInterval(4 * 3600))
+                                    quickDepartureChip("Tomorrow 8 AM", date: tomorrowAtEightAM())
+                                }
+                            }
                         }
-                        .padding(.vertical, 2)
+                        .padding(14)
                     }
-                }
 
-                if let localError {
-                    Section {
-                        Text(localError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                    if let localError {
+                        BSAlertBanner(
+                            variant: .danger,
+                            title: "Route Lookup Error",
+                            message: localError,
+                            icon: "exclamationmark.octagon.fill"
+                        )
                     }
+
+                    Button {
+                        submitRoute()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isResolving {
+                                ProgressView()
+                                    .tint(.white)
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "cloud.sun.fill")
+                            }
+                            Text(isResolving ? "Finding Route..." : "Forecast My Route")
+                        }
+                    }
+                    .buttonStyle(BSButtonStyle(variant: .primary, size: .lg, fullWidth: true))
+                    .disabled(isResolving || originText.trimmingCharacters(in: .whitespaces).isEmpty || destinationText.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .opacity((isResolving || originText.trimmingCharacters(in: .whitespaces).isEmpty || destinationText.trimmingCharacters(in: .whitespaces).isEmpty) ? 0.6 : 1.0)
                 }
+                .padding(14)
             }
+            .background(BSColor.tertiaryBackground)
             .navigationTitle("Plan Your Drive")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        submitRoute()
-                    } label: {
-                        if isResolving {
-                            ProgressView()
-                        } else {
-                            Text("Forecast")
-                                .fontWeight(.bold)
-                        }
-                    }
-                    .disabled(isResolving || originText.trimmingCharacters(in: .whitespaces).isEmpty || destinationText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .onAppear {
@@ -185,17 +206,10 @@ struct RouteSearchSheet: View {
     }
 
     private func quickDepartureChip(_ title: String, date: Date) -> some View {
-        Button {
+        Button(title) {
             selectedDeparture = date
-        } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.accentColor.opacity(0.14), in: Capsule())
-                .foregroundStyle(Color.accentColor)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BSButtonStyle(variant: .primary, outlined: true, size: .sm))
     }
 
     private func useCurrentLocation() {
