@@ -95,7 +95,7 @@ private struct WeatherPinView: View {
                 if forecast.precipitationProbability >= 30 {
                     Text("\(forecast.precipitationProbability)%")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(BSColor.dark)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(BSColor.info, in: RoundedRectangle(cornerRadius: BSRadius.sm, style: .continuous))

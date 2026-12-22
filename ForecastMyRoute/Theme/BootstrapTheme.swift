@@ -1,55 +1,80 @@
 import SwiftUI
 import UIKit
 
-/// Bootstrap 5.3 semantic color palette and reusable SwiftUI UI primitives
-/// with full Light & Dark mode support.
+/// Refined Bootstrap 5.3 design system with a polished executive palette
+/// (Midnight Slate, Deep Sapphire, Forest Teal, Burnished Amber, and Crimson)
+/// supporting both Light and Dark mode.
 enum BSColor {
-    // Core semantic colors (Bootstrap 5.3)
-    static let primary = Color(red: 13 / 255, green: 110 / 255, blue: 253 / 255)      // #0D6EFD
-    static let secondary = Color(red: 108 / 255, green: 117 / 255, blue: 125 / 255)   // #6C757D
-    static let success = Color(red: 25 / 255, green: 135 / 255, blue: 84 / 255)       // #198754
-    static let info = Color(red: 13 / 255, green: 202 / 255, blue: 240 / 255)         // #0DCAF0
-    static let warning = Color(red: 255 / 255, green: 193 / 255, blue: 7 / 255)       // #FFC107
-    static let danger = Color(red: 220 / 255, green: 53 / 255, blue: 69 / 255)        // #DC3545
-    static let indigo = Color(red: 102 / 255, green: 16 / 255, blue: 242 / 255)       // #6610F2
-    static let orange = Color(red: 253 / 255, green: 126 / 255, blue: 20 / 255)       // #FD7E14
-    static let dark = Color(red: 33 / 255, green: 37 / 255, blue: 41 / 255)           // #212529
-    static let light = Color(red: 248 / 255, green: 249 / 255, blue: 250 / 255)       // #F8F9FA
+    // Refined semantic colors
+    static let primary = adaptive(
+        light: UIColor(red: 29 / 255, green: 78 / 255, blue: 216 / 255, alpha: 1.0),    // #1D4ED8 Deep Sapphire
+        dark: UIColor(red: 59 / 255, green: 130 / 255, blue: 246 / 255, alpha: 1.0)    // #3B82F6 Luminous Cobalt
+    )
+    static let secondary = adaptive(
+        light: UIColor(red: 71 / 255, green: 85 / 255, blue: 105 / 255, alpha: 1.0),   // #475569 Slate 600
+        dark: UIColor(red: 148 / 255, green: 163 / 255, blue: 184 / 255, alpha: 1.0)   // #94A3B8 Slate 400
+    )
+    static let success = adaptive(
+        light: UIColor(red: 15 / 255, green: 118 / 255, blue: 110 / 255, alpha: 1.0),  // #0F766E Forest Teal
+        dark: UIColor(red: 20 / 255, green: 184 / 255, blue: 166 / 255, alpha: 1.0)    // #14B8A6 Teal 500
+    )
+    static let info = adaptive(
+        light: UIColor(red: 2 / 255, green: 132 / 255, blue: 199 / 255, alpha: 1.0),   // #0284C7 Steel Sky
+        dark: UIColor(red: 56 / 255, green: 189 / 255, blue: 248 / 255, alpha: 1.0)    // #38BDF8 Sky 400
+    )
+    static let warning = adaptive(
+        light: UIColor(red: 217 / 255, green: 119 / 255, blue: 6 / 255, alpha: 1.0),   // #D97706 Burnished Amber
+        dark: UIColor(red: 245 / 255, green: 158 / 255, blue: 11 / 255, alpha: 1.0)    // #F59E0B Amber 500
+    )
+    static let danger = adaptive(
+        light: UIColor(red: 190 / 255, green: 18 / 255, blue: 60 / 255, alpha: 1.0),   // #BE123C Deep Crimson
+        dark: UIColor(red: 244 / 255, green: 63 / 255, blue: 94 / 255, alpha: 1.0)     // #F43F5E Rose 500
+    )
+    static let indigo = adaptive(
+        light: UIColor(red: 67 / 255, green: 56 / 255, blue: 202 / 255, alpha: 1.0),   // #4338CA Slate Indigo
+        dark: UIColor(red: 129 / 255, green: 140 / 255, blue: 248 / 255, alpha: 1.0)   // #818CF8 Indigo 400
+    )
+    static let orange = adaptive(
+        light: UIColor(red: 194 / 255, green: 65 / 255, blue: 12 / 255, alpha: 1.0),   // #C2410C Terracotta Copper
+        dark: UIColor(red: 251 / 255, green: 146 / 255, blue: 60 / 255, alpha: 1.0)    // #FB923C Orange 400
+    )
+    static let dark = Color(red: 15 / 255, green: 23 / 255, blue: 42 / 255)            // #0F172A Midnight Slate
+    static let light = Color(red: 244 / 255, green: 246 / 255, blue: 249 / 255)        // #F4F6F9 Cool Alabaster
 
-    // Adaptive Bootstrap 5.3 surfaces & borders
+    // Adaptive surfaces & hairline borders
     static let bodyBackground = adaptive(
-        light: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0),                 // #FFFFFF
-        dark: UIColor(red: 33 / 255, green: 37 / 255, blue: 41 / 255, alpha: 1.0)    // #212529
+        light: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0),                   // #FFFFFF
+        dark: UIColor(red: 17 / 255, green: 24 / 255, blue: 39 / 255, alpha: 1.0)      // #111827 Slate 900
     )
 
     static let tertiaryBackground = adaptive(
-        light: UIColor(red: 248 / 255, green: 249 / 255, blue: 250 / 255, alpha: 1.0), // #F8F9FA
-        dark: UIColor(red: 43 / 255, green: 48 / 255, blue: 53 / 255, alpha: 1.0)      // #2B3035
+        light: UIColor(red: 244 / 255, green: 246 / 255, blue: 249 / 255, alpha: 1.0), // #F4F6F9
+        dark: UIColor(red: 26 / 255, green: 34 / 255, blue: 52 / 255, alpha: 1.0)      // #1A2234
     )
 
     static let secondaryBackground = adaptive(
-        light: UIColor(red: 233 / 255, green: 236 / 255, blue: 239 / 255, alpha: 1.0), // #E9ECEF
-        dark: UIColor(red: 52 / 255, green: 58 / 255, blue: 64 / 255, alpha: 1.0)      // #343A40
+        light: UIColor(red: 233 / 255, green: 238 / 255, blue: 245 / 255, alpha: 1.0), // #E9EEF5
+        dark: UIColor(red: 36 / 255, green: 48 / 255, blue: 68 / 255, alpha: 1.0)      // #243044
     )
 
     static let border = adaptive(
-        light: UIColor(red: 222 / 255, green: 226 / 255, blue: 230 / 255, alpha: 1.0), // #DEE2E6
-        dark: UIColor(red: 73 / 255, green: 80 / 255, blue: 87 / 255, alpha: 1.0)      // #495057
+        light: UIColor(red: 216 / 255, green: 224 / 255, blue: 235 / 255, alpha: 1.0), // #D8E0EB
+        dark: UIColor(red: 45 / 255, green: 59 / 255, blue: 82 / 255, alpha: 1.0)      // #2D3B52
     )
 
     static let navbarBackground = adaptive(
-        light: UIColor(red: 33 / 255, green: 37 / 255, blue: 41 / 255, alpha: 1.0),    // #212529 (navbar-dark bg-dark)
-        dark: UIColor(red: 24 / 255, green: 27 / 255, blue: 31 / 255, alpha: 1.0)
+        light: UIColor(red: 15 / 255, green: 23 / 255, blue: 42 / 255, alpha: 1.0),    // #0F172A Midnight Slate
+        dark: UIColor(red: 11 / 255, green: 17 / 255, blue: 32 / 255, alpha: 1.0)      // #0B1120 Obsidian Slate
     )
 
     static let bodyText = adaptive(
-        light: UIColor(red: 33 / 255, green: 37 / 255, blue: 41 / 255, alpha: 1.0),    // #212529
-        dark: UIColor(red: 222 / 255, green: 226 / 255, blue: 230 / 255, alpha: 1.0)   // #DEE2E6
+        light: UIColor(red: 15 / 255, green: 23 / 255, blue: 42 / 255, alpha: 1.0),    // #0F172A
+        dark: UIColor(red: 241 / 255, green: 245 / 255, blue: 249 / 255, alpha: 1.0)   // #F1F5F9
     )
 
     static let mutedText = adaptive(
-        light: UIColor(red: 108 / 255, green: 117 / 255, blue: 125 / 255, alpha: 1.0), // #6C757D
-        dark: UIColor(red: 173 / 255, green: 181 / 255, blue: 189 / 255, alpha: 1.0)   // #ADB5BD
+        light: UIColor(red: 82 / 255, green: 96 / 255, blue: 117 / 255, alpha: 1.0),   // #526075
+        dark: UIColor(red: 148 / 255, green: 163 / 255, blue: 184 / 255, alpha: 1.0)   // #94A3B8
     )
 
     private static func adaptive(light: UIColor, dark: UIColor) -> Color {
@@ -84,24 +109,23 @@ enum BSVariant {
 
     var foregroundOnSolid: Color {
         switch self {
-        case .warning, .info: return BSColor.dark
         case .light: return BSColor.bodyText
         default: return .white
         }
     }
 
     var subtleBackground: Color {
-        fillColor.opacity(0.14)
+        fillColor.opacity(0.11)
     }
 
     var subtleBorder: Color {
-        fillColor.opacity(0.38)
+        fillColor.opacity(0.32)
     }
 
     var subtleForeground: Color {
         switch self {
-        case .warning: return Color(red: 153 / 255, green: 116 / 255, blue: 4 / 255)
-        case .info: return Color(red: 5 / 255, green: 120 / 255, blue: 145 / 255)
+        case .warning: return Color(red: 161 / 255, green: 85 / 255, blue: 7 / 255)
+        case .info: return Color(red: 3 / 255, green: 105 / 255, blue: 161 / 255)
         case .light: return BSColor.bodyText
         default: return fillColor
         }
@@ -109,9 +133,9 @@ enum BSVariant {
 }
 
 enum BSRadius {
-    static let sm: CGFloat = 4
-    static let md: CGFloat = 6
-    static let lg: CGFloat = 8
+    static let sm: CGFloat = 5
+    static let md: CGFloat = 7
+    static let lg: CGFloat = 10
     static let pill: CGFloat = 999
 }
 
@@ -132,7 +156,7 @@ enum BSButtonSize {
 
     var horizontalPadding: CGFloat {
         switch self {
-        case .sm: return 10
+        case .sm: return 11
         case .md: return 14
         case .lg: return 18
         }
@@ -162,14 +186,14 @@ struct BSButtonStyle: ButtonStyle {
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .background(
                 outlined
-                    ? (configuration.isPressed ? variant.fillColor.opacity(0.12) : BSColor.bodyBackground)
-                    : variant.fillColor.opacity(configuration.isPressed ? 0.85 : 1.0),
+                    ? (configuration.isPressed ? variant.fillColor.opacity(0.10) : BSColor.bodyBackground)
+                    : variant.fillColor.opacity(configuration.isPressed ? 0.86 : 1.0),
                 in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
                     .stroke(
-                        variant == .light ? BSColor.border : variant.fillColor,
+                        variant == .light ? BSColor.border : variant.fillColor.opacity(outlined ? 0.75 : 1.0),
                         lineWidth: 1
                     )
             )
@@ -191,10 +215,10 @@ struct BSBadge: View {
         HStack(spacing: 4) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.caption2.weight(.bold))
+                    .font(.caption2.weight(.semibold))
             }
             Text(text)
-                .font(.caption2.weight(.bold))
+                .font(.caption2.weight(.semibold))
         }
         .foregroundStyle(subtle ? variant.subtleForeground : variant.foregroundOnSolid)
         .padding(.horizontal, pill ? 9 : 7)
@@ -222,7 +246,7 @@ struct BSAlertBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon)
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(variant.subtleForeground)
                 .padding(.top, 1)
 
@@ -305,7 +329,7 @@ struct BSCard<Content: View>: View {
             RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous)
                 .stroke(BSColor.border, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+        .shadow(color: BSColor.dark.opacity(0.08), radius: 8, y: 3)
     }
 }
 
@@ -314,7 +338,7 @@ struct BSCard<Content: View>: View {
 struct BSProgressBar: View {
     let value: Double // 0...100
     let color: Color
-    var height: CGFloat = 10
+    var height: CGFloat = 9
 
     var body: some View {
         GeometryReader { geo in
