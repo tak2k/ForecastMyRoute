@@ -7,12 +7,36 @@ on:
         description: "App version (e.g. 1.0.0)"
         required: false
         default: "1.0.0"
+      check_only:
+        description: "Only check the Apple setup, without building"
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
+  check-apple-setup:
+    name: Check Apple setup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check the key and app listing
+        run: python3 .github/scripts/check_app_store_connect.py
+        env:
+          BUNDLE_ID: ${{ vars.APP_BUNDLE_ID || 'com.tak2k.forecastmyroute' }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+
   archive-and-upload:
+    needs: check-apple-setup
+    if: ${{ !inputs.check_only }}
     name: Archive & Upload to TestFlight
     # Intel Macs: the Apple-chip runners were out of capacity and builds never started.
     runs-on: macos-15-intel
