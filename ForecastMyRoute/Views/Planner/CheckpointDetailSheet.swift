@@ -103,6 +103,8 @@ struct CheckpointDetailSheet: View {
                             .padding(12)
                         }
                     }
+
+                    AppleWeatherAttributionView()
                 }
                 .padding(14)
             }

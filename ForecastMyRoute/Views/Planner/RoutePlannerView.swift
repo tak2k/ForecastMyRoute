@@ -515,6 +515,13 @@ struct RoutePlannerView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BSColor.bodyBackground)
+
+            Divider().overlay(BSColor.border)
+
+            AppleWeatherAttributionView()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(BSColor.tertiaryBackground)
         }
         .background(BSColor.bodyBackground)
         .clipShape(RoundedRectangle(cornerRadius: compactMode ? 0 : BSRadius.lg, style: .continuous))

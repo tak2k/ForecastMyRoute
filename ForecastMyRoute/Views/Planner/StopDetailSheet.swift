@@ -125,6 +125,8 @@ struct StopDetailSheet: View {
                             }
                         }
                     }
+
+                    AppleWeatherAttributionView()
                 }
                 .padding(14)
             }

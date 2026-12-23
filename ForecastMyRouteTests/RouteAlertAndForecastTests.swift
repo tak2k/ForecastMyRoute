@@ -2,7 +2,7 @@ import XCTest
 @testable import ForecastMyRoute
 
 final class RouteAlertAndForecastTests: XCTestCase {
-    private let start = OpenMeteoWeatherService.parseOpenMeteoDates(["2026-12-22T12:00"])[0]
+    private let start = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00Z")!
 
     override func tearDown() {
         StubURLProtocol.handler = nil
@@ -32,25 +32,25 @@ final class RouteAlertAndForecastTests: XCTestCase {
 
     func testAlertOnlyAffectsTheCheckpointItWasIssuedFor() throws {
         let waypoints = [makeWaypoint(0), makeWaypoint(1)]
-        let forecasts = try XCTUnwrap(OpenMeteoWeatherService.buildForecasts(
+        let forecasts = try XCTUnwrap(RouteForecastBuilder.buildForecasts(
             waypoints: waypoints,
-            responses: try clearResponses(count: 2, hours: 4),
+            hourly: clearHours(count: 2, hours: 4),
             departureOffsetSeconds: 0,
             alertsByWaypointID: [waypoints[1].id: [makeAlert(from: 0, to: 4)]]
         ))
 
         XCTAssertEqual(forecasts[0].effectiveSeverity, .clear)
         XCTAssertEqual(forecasts[1].effectiveSeverity, .severe)
-        XCTAssertEqual(OpenMeteoWeatherService.uniqueAlerts(in: forecasts).count, 1)
+        XCTAssertEqual(RouteForecastBuilder.uniqueAlerts(in: forecasts).count, 1)
     }
 
     // MARK: - Best time to leave
 
-    func testDepartureComparisonAvoidsActiveAlert() throws {
+    func testDepartureComparisonAvoidsActiveAlert() {
         let waypoints = [makeWaypoint(0), makeWaypoint(1)]
-        let comparisons = OpenMeteoWeatherService.buildDepartureComparisons(
+        let comparisons = RouteForecastBuilder.buildDepartureComparisons(
             waypoints: waypoints,
-            responses: try clearResponses(count: 2, hours: 8),
+            hourly: clearHours(count: 2, hours: 8),
             baseDeparture: start,
             totalDuration: 3600,
             offsetsHours: [0, 6],
@@ -64,20 +64,20 @@ final class RouteAlertAndForecastTests: XCTestCase {
 
     // MARK: - Forecast range
 
-    func testDeparturesPastTheForecastAreNotGuessed() throws {
+    func testDeparturesPastTheForecastAreNotGuessed() {
         let waypoints = [makeWaypoint(0)]
-        let responses = try clearResponses(count: 1, hours: 4)
+        let hourly = clearHours(count: 1, hours: 4)
 
-        XCTAssertNil(OpenMeteoWeatherService.buildForecasts(
+        XCTAssertNil(RouteForecastBuilder.buildForecasts(
             waypoints: waypoints,
-            responses: responses,
+            hourly: hourly,
             departureOffsetSeconds: 24 * 3600,
             alertsByWaypointID: [:]
         ))
 
-        let comparisons = OpenMeteoWeatherService.buildDepartureComparisons(
+        let comparisons = RouteForecastBuilder.buildDepartureComparisons(
             waypoints: waypoints,
-            responses: responses,
+            hourly: hourly,
             baseDeparture: start,
             totalDuration: 0,
             offsetsHours: [0, 2, 24]
@@ -143,17 +143,22 @@ final class RouteAlertAndForecastTests: XCTestCase {
         )
     }
 
-    private func clearResponses(count: Int, hours: Int) throws -> [OpenMeteoLocationResponse] {
-        let times = (0..<hours).map { "\"2026-12-22T\(12 + $0):00\"" }.joined(separator: ",")
-        let temperatures = Array(repeating: "15.0", count: hours).joined(separator: ",")
-        let codes = Array(repeating: "0", count: hours).joined(separator: ",")
-        let location = """
-        {"latitude": 38.0, "longitude": -121.0, "hourly": {
-          "time": [\(times)], "temperature_2m": [\(temperatures)], "weather_code": [\(codes)]
-        }}
-        """
-        let body = Array(repeating: location, count: count).joined(separator: ",")
-        return try OpenMeteoWeatherService.decodeLocationResponses(from: Data("[\(body)]".utf8))
+    private func clearHours(count: Int, hours: Int) -> [[HourlyConditions]] {
+        let place = (0..<hours).map { hour in
+            HourlyConditions(
+                date: start.addingTimeInterval(Double(hour) * 3600),
+                temperatureCelsius: 15,
+                apparentTemperatureCelsius: 15,
+                precipitationProbability: 0,
+                precipitationMM: 0,
+                windSpeedKmh: 5,
+                windGustsKmh: 10,
+                visibilityMeters: 16000,
+                condition: .clearSky,
+                isDay: true
+            )
+        }
+        return Array(repeating: place, count: count)
     }
 
     private static let galeWatchJSON = """

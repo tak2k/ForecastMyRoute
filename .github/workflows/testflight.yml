@@ -7,12 +7,36 @@ on:
         description: "App version (e.g. 1.0.0)"
         required: false
         default: "1.0.0"
+      check_only:
+        description: "Only check the Apple setup, without building"
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
+  check-apple-setup:
+    name: Check Apple setup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check the key and app listing
+        run: python3 .github/scripts/check_app_store_connect.py
+        env:
+          BUNDLE_ID: ${{ vars.APP_BUNDLE_ID || 'Com.tak2k.forecastmyroute' }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+
   archive-and-upload:
+    needs: check-apple-setup
+    if: ${{ !inputs.check_only }}
     name: Archive & Upload to TestFlight
     # Intel Macs: the Apple-chip runners were out of capacity and builds never started.
     runs-on: macos-15-intel
@@ -91,13 +115,41 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath build/ForecastMyRoute.xcarchive \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            PRODUCT_BUNDLE_IDENTIFIER="${APP_BUNDLE_ID:-com.tak2k.forecastmyroute}" \
+            PRODUCT_BUNDLE_IDENTIFIER="${APP_BUNDLE_ID:-Com.tak2k.forecastmyroute}" \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
+
+      # The export step keeps only the permissions already in the app's signature, so add them here.
+      - name: Attach app permissions to the archive
+        run: |
+          codesign --force --sign - \
+            --entitlements ForecastMyRoute/Resources/ForecastMyRoute.entitlements \
+            build/ForecastMyRoute.xcarchive/Products/Applications/ForecastMyRoute.app
+
+      # Signs without uploading first, because a build that lost WeatherKit would install but show no weather.
+      - name: Check the signed app can use WeatherKit
+        run: |
+          sed 's|<string>upload</string>|<string>export</string>|' ExportOptions.plist > CheckOptions.plist
+          xcodebuild -exportArchive \
+            -archivePath build/ForecastMyRoute.xcarchive \
+            -exportOptionsPlist CheckOptions.plist \
+            -exportPath build/check \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$PWD/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+          unzip -q build/check/*.ipa -d build/check/app
+          if ! codesign -d --entitlements :- build/check/app/Payload/ForecastMyRoute.app | grep -q com.apple.developer.weatherkit; then
+            echo "::error::The signed app is missing WeatherKit. Turn on WeatherKit for the app ID under both Capabilities and App Services."
+            exit 1
+          fi
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
 
       - name: Upload archive to TestFlight
         run: |
@@ -115,4 +167,4 @@ jobs:
 
       - name: Clean up private key
         if: always()
-        run: rm -rf private_keys ExportOptions.plist
+        run: rm -rf private_keys ExportOptions.plist CheckOptions.plist

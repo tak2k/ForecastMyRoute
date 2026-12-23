@@ -1,0 +1,102 @@
+"""Checks that the App Store Connect key works and the app listing exists. Reads only; changes nothing."""
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+API = "https://api.appstoreconnect.apple.com/v1/"
+
+
+def fail(message):
+    print(f"::error::{message}")
+    sys.exit(1)
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def raw_signature(der):
+    """Converts openssl's DER signature to the 64-byte form that JWTs use."""
+    parts, position = [], 2
+    for _ in range(2):
+        length = der[position + 1]
+        value = der[position + 2 : position + 2 + length]
+        parts.append(value.lstrip(b"\0").rjust(32, b"\0"))
+        position += 2 + length
+    return b"".join(parts)
+
+
+def make_token(key_id, issuer_id, private_key):
+    now = int(time.time())
+    header = {"alg": "ES256", "kid": key_id, "typ": "JWT"}
+    claims = {"iss": issuer_id, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}
+    unsigned = ".".join(b64(json.dumps(part).encode()) for part in (header, claims))
+    with tempfile.NamedTemporaryFile("w", suffix=".p8") as key_file:
+        key_file.write(private_key.strip() + "\n")
+        key_file.flush()
+        result = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", key_file.name],
+            input=unsigned.encode(),
+            capture_output=True,
+        )
+    if result.returncode != 0:
+        fail("APP_STORE_CONNECT_PRIVATE_KEY isn't a valid key. Paste the whole .p8 file, including the BEGIN and END lines.")
+    return f"{unsigned}.{b64(raw_signature(result.stdout))}"
+
+
+def get(token, path, **query):
+    request = urllib.request.Request(
+        API + path + "?" + urllib.parse.urlencode(query),
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        if error.code == 401:
+            fail("Apple rejected the key. Check that the Key ID, Issuer ID and .p8 file all belong to the same team key and that it hasn't been revoked.")
+        if error.code == 403:
+            fail("The key works but isn't allowed to do this. Check that its access is Admin and that there are no new Apple agreements to accept.")
+        fail(f"App Store Connect answered with HTTP {error.code}.")
+
+
+bundle_id = os.environ["BUNDLE_ID"]
+token = make_token(
+    os.environ["APP_STORE_CONNECT_API_KEY_ID"].strip(),
+    os.environ["APP_STORE_CONNECT_ISSUER_ID"].strip(),
+    os.environ["APP_STORE_CONNECT_PRIVATE_KEY"],
+)
+
+apps = get(token, "apps", limit=200)["data"]
+print("The key works.")
+
+ids = get(token, "bundleIds", limit=200, include="bundleIdCapabilities")
+registered = [item for item in ids["data"] if item["attributes"]["identifier"] == bundle_id]
+if not registered:
+    for item in ids["data"]:
+        found = item["attributes"]["identifier"]
+        if found.lower() == bundle_id.lower():
+            listed = any(app["attributes"]["bundleId"] == found for app in apps)
+            print(f"App listing using {found}: {'yes' if listed else 'no'}")
+            fail(f"The app ID is registered as {found}, but the project uses {bundle_id}. Capital letters have to match.")
+    fail(f"The app ID {bundle_id} isn't registered. Add it under Certificates, Identifiers & Profiles.")
+print(f"The app ID {bundle_id} is registered.")
+
+if not any(app["attributes"]["bundleId"] == bundle_id for app in apps):
+    fail(f"There's no app listing for {bundle_id}. In App Store Connect, open Apps, press + and create a New App with this ID.")
+print("The app listing exists.")
+
+wanted = {item["id"] for item in registered[0].get("relationships", {}).get("bundleIdCapabilities", {}).get("data", [])}
+capabilities = sorted(
+    item["attributes"]["capabilityType"]
+    for item in ids.get("included", [])
+    if item["type"] == "bundleIdCapabilities" and item["id"] in wanted
+)
+print("Capabilities turned on:", ", ".join(capabilities) or "none")

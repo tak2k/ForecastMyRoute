@@ -10,13 +10,9 @@ struct WaypointForecast: Identifiable, Hashable, Sendable {
     let windSpeedKmh: Double
     let windGustsKmh: Double
     let visibilityMeters: Double?
-    let weatherCode: Int
+    let condition: WeatherCondition
     let isDay: Bool
     let alerts: [WeatherAlert]
-
-    var condition: WeatherCondition {
-        WeatherCondition(wmoCode: weatherCode)
-    }
 
     var effectiveSeverity: WeatherSeverity {
         var severity = condition.baseSeverity
