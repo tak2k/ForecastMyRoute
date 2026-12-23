@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeWeatherContent: View {
     let weather: LocalWeather
     let placeName: String
+    let coordinate: Coordinate
     /// Nil when the current location is showing.
     let driveDestination: RouteLocation?
     let onPlanDrive: (RouteLocation?) -> Void
@@ -16,6 +17,9 @@ struct HomeWeatherContent: View {
             alertBanner
             currentCard
             hourlyCard
+            if RadarSource.covers(coordinate) {
+                RadarCard(center: coordinate, placeName: placeName)
+            }
             planDriveCard
             dailyCard
             detailsCard

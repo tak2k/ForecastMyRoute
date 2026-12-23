@@ -13,6 +13,7 @@ The project, its folders and the app ID still use the original name, ForecastMyR
 
 ## Features
 
+- **Radar**: The past hour of National Weather Service radar for the lower 48 states, from Iowa State University's map tiles.
 - **Everyday Forecast**: Current conditions, hourly and daily forecasts, alerts and saved places, one tap away from planning a drive.
 - **Weather-Colored Route Map**: Your route polyline is segmented and color-coded by driving weather severity (Clear, Fair, Caution, Hazardous), with tappable weather pins displaying SF Symbol condition icons, temperatures, precipitation %, and ETA.
 - **ETA-Matched Weather Timeline**: Checkpoints spaced along your drive (reverse-geocoded to town/state names) show the forecast for the exact time you’ll pass through each area.

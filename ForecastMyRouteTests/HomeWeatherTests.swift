@@ -96,6 +96,7 @@ final class HomeWeatherTests: XCTestCase {
             let view = HomeWeatherContent(
                 weather: makeWeather(temperature: 6, isDay: style == .light),
                 placeName: "Denver, CO",
+                coordinate: denver,
                 driveDestination: RouteLocation(name: "Denver, CO", subtitle: "", coordinate: denver),
                 onPlanDrive: { _ in }
             )
@@ -105,7 +106,7 @@ final class HomeWeatherTests: XCTestCase {
             .environment(settings)
 
             let controller = UIHostingController(rootView: view)
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 1700))
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 2000))
             window.overrideUserInterfaceStyle = style
             window.rootViewController = controller
             window.isHidden = false

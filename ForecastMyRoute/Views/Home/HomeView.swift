@@ -37,10 +37,11 @@ struct HomeView: View {
 
                     if coordinate == nil {
                         locationNeededCard
-                    } else if let weather = viewModel.weather {
+                    } else if let coordinate, let weather = viewModel.weather {
                         HomeWeatherContent(
                             weather: weather,
                             placeName: placeName,
+                            coordinate: coordinate,
                             driveDestination: placesStore.selected,
                             onPlanDrive: onPlanDrive
                         )
