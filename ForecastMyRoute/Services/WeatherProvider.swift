@@ -7,6 +7,10 @@ struct RouteWeatherResult: Sendable {
     let departureComparisons: [DepartureComparison]
 }
 
+protocol LocalWeatherProviding: Sendable {
+    func fetchLocalWeather(at coordinate: Coordinate) async throws -> LocalWeather
+}
+
 protocol WeatherProviding: Sendable {
     func fetchRouteWeather(
         waypoints: [RouteWaypoint],

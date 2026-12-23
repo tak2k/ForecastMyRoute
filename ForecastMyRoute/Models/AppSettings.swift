@@ -147,8 +147,30 @@ final class AppSettings {
         }
     }
 
-    func formatTime(_ date: Date) -> String {
+    func formatPressure(hPa: Double) -> String {
+        distanceUnit == .miles
+            ? String(format: "%.2f inHg", hPa * 0.02953)
+            : "\(Int(hPa.rounded())) hPa"
+    }
+
+    func formatHour(_ date: Date, in timeZone: TimeZone) -> String {
+        format(date, template: "j", in: timeZone)
+    }
+
+    func formatWeekday(_ date: Date, in timeZone: TimeZone) -> String {
+        format(date, template: "EEE", in: timeZone)
+    }
+
+    private func format(_ date: Date, template: String, in timeZone: TimeZone) -> String {
         let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date)
+    }
+
+    func formatTime(_ date: Date, in timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
         formatter.timeStyle = .short
         formatter.dateStyle = .none
         return formatter.string(from: date)

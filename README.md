@@ -1,6 +1,6 @@
-# ForecastMyRoute
+# SkylineForecast
 
-**ForecastMyRoute** is a native SwiftUI iOS & iPadOS road-trip weather app that maps your drive with **ETA-matched weather along your route**, active **National Weather Service severe alerts**, a **Best Time to Leave** departure optimizer, and **Gas Stations, Restaurants, and Hotels** discovered along your corridor.
+**SkylineForecast** is a native SwiftUI iOS & iPadOS weather app for every day. It shows current conditions, the next 24 hours, a daily forecast and severe weather alerts where you are and in your saved places. It also maps your drive with **ETA-matched weather along your route**, active **National Weather Service severe alerts**, a **Best Time to Leave** departure optimizer, and **Gas Stations, Restaurants, and Hotels** discovered along your corridor.
 
 Data sources, none of which need an API key in the app:
 - **Apple MapKit** (`MKDirections`, `MKLocalSearch`, `MKLocalSearchCompleter`) for driving routes, autocomplete, and gas/restaurant/hotel discovery
@@ -9,8 +9,11 @@ Data sources, none of which need an API key in the app:
 
 ---
 
+The project, its folders and the app ID still use the original name, ForecastMyRoute.
+
 ## Features
 
+- **Everyday Forecast**: Current conditions, hourly and daily forecasts, alerts and saved places, one tap away from planning a drive.
 - **Weather-Colored Route Map**: Your route polyline is segmented and color-coded by driving weather severity (Clear, Fair, Caution, Hazardous), with tappable weather pins displaying SF Symbol condition icons, temperatures, precipitation %, and ETA.
 - **ETA-Matched Weather Timeline**: Checkpoints spaced along your drive (reverse-geocoded to town/state names) show the forecast for the exact time you’ll pass through each area.
 - **Gas Stations, Restaurants & Hotels Along the Route**: Filterable MapKit POI pins and list sorted by mile marker, showing detour distance off the highway, ETA, and weather when you arrive — plus one-tap handoff to **Apple Maps** or **Google Maps**.

@@ -109,7 +109,7 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             infoRow(label: "Maps, Routing & Stops", value: "Apple MapKit")
                             Divider().overlay(BSColor.border)
-                            infoRow(label: "En-Route Weather", value: "Apple Weather")
+                            infoRow(label: "Weather Forecasts", value: "Apple Weather")
                             AppleWeatherAttributionView()
                                 .padding(.horizontal, 14)
                                 .padding(.bottom, 11)

@@ -38,6 +38,16 @@ struct NWSAlertService: Sendable {
         return lookup
     }
 
+    /// Alerts in effect or coming up at one place, most severe first. Returns nil when the check failed.
+    /// Places outside the US return an empty array because the National Weather Service doesn't cover them.
+    func fetchAlerts(at coordinate: Coordinate) async -> [WeatherAlert]? {
+        guard isLikelyUSCoordinate(coordinate) else { return [] }
+        let now = Date()
+        return await fetchAlertsForPoint(coordinate)?
+            .filter { ($0.expires ?? .distantFuture) > now }
+            .sorted { $0.severity > $1.severity }
+    }
+
     /// Returns nil when the check failed, and an empty array when there are no alerts.
     private func fetchAlertsForPoint(_ coordinate: Coordinate) async -> [WeatherAlert]? {
         let lat = String(format: "%.4f", coordinate.latitude)
@@ -49,7 +59,7 @@ struct NWSAlertService: Sendable {
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
         request.setValue("application/geo+json", forHTTPHeaderField: "Accept")
-        request.setValue("ForecastMyRoute/1.0 (iOS; route weather safety)", forHTTPHeaderField: "User-Agent")
+        request.setValue("SkylineForecast/1.0 (iOS; weather alerts)", forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await session.data(for: request)

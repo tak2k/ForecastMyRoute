@@ -198,7 +198,8 @@ struct RouteSearchSheet: View {
             .onAppear {
                 selectedOrigin = viewModel.origin ?? locationService.currentRouteLocation
                 originText = selectedOrigin?.displayTitle ?? ""
-                selectedDestination = viewModel.destination
+                selectedDestination = viewModel.suggestedDestination ?? viewModel.destination
+                viewModel.suggestedDestination = nil
                 destinationText = selectedDestination?.displayTitle ?? ""
                 selectedDeparture = max(viewModel.departureDate, Date())
                 activeField = originText.isEmpty ? .origin : .destination

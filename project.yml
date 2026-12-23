@@ -49,7 +49,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSLocationWhenInUseUsageDescription: "SkylineForecast uses your location to plan drives from where you are and show live weather and nearby stops along your route."
+        NSLocationWhenInUseUsageDescription: "SkylineForecast uses your location to show the weather where you are and to plan drives from there."
         LSApplicationQueriesSchemes:
           - comgooglemaps
         ITSAppUsesNonExemptEncryption: false

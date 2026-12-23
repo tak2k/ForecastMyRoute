@@ -67,3 +67,12 @@ jobs:
             -derivedDataPath DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO
+
+      # The tests draw the Weather screen with made-up data, so its look can be checked without a Mac.
+      - name: Save screen pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: /tmp/skyline-screens
+          if-no-files-found: warn

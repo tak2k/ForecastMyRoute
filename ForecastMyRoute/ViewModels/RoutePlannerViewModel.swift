@@ -114,6 +114,8 @@ final class RoutePlannerViewModel {
     var origin: RouteLocation?
     var destination: RouteLocation?
     var departureDate: Date = Date()
+    /// Filled in by the Weather tab. Kept apart from `destination` so canceling leaves the current route alone.
+    var suggestedDestination: RouteLocation?
 
     var routePlan: RoutePlan?
     var stopsByCategory: [StopCategory: [RouteStop]] = [:]

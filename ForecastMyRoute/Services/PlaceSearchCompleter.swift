@@ -20,10 +20,10 @@ final class PlaceSearchCompleter: NSObject, MKLocalSearchCompleterDelegate {
 
     var suggestions: [MKLocalSearchCompletion] = []
 
-    override init() {
+    init(resultTypes: MKLocalSearchCompleter.ResultType = [.address, .pointOfInterest, .query]) {
         super.init()
         completer.delegate = self
-        completer.resultTypes = [.address, .pointOfInterest, .query]
+        completer.resultTypes = resultTypes
     }
 
     func clear() {

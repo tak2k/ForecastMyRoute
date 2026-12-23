@@ -111,6 +111,75 @@ struct WeatherKitService: WeatherProviding {
     }
 }
 
+extension WeatherKitService: LocalWeatherProviding {
+    func fetchLocalWeather(at coordinate: Coordinate) async throws -> LocalWeather {
+        async let alertsTask = alertService.fetchAlerts(at: coordinate)
+        async let timeZoneTask = Self.timeZone(at: coordinate)
+
+        do {
+            let (current, hourly, daily) = try await WeatherService.shared.weather(
+                for: coordinate.clLocation,
+                including: .current, .hourly, .daily
+            )
+            let alerts = await alertsTask
+            let now = Date()
+            return LocalWeather(
+                current: CurrentConditions(current),
+                hourly: hourly.forecast
+                    .filter { $0.date > now.addingTimeInterval(-3600) }
+                    .prefix(24)
+                    .map { HourlyConditions($0) },
+                daily: daily.forecast.map { DailyConditions($0) },
+                alerts: alerts ?? [],
+                alertCheckFailed: alerts == nil,
+                timeZone: await timeZoneTask ?? .current,
+                fetchedAt: now
+            )
+        } catch {
+            try Task.checkCancellation()
+            throw WeatherServiceError(weatherKitError: error)
+        }
+    }
+
+    private static func timeZone(at coordinate: Coordinate) async -> TimeZone? {
+        try? await CLGeocoder().reverseGeocodeLocation(coordinate.clLocation).first?.timeZone
+    }
+}
+
+extension CurrentConditions {
+    init(_ current: CurrentWeather) {
+        let windSpeed = current.wind.speed.converted(to: .kilometersPerHour).value
+        self.init(
+            temperatureCelsius: current.temperature.converted(to: .celsius).value,
+            apparentTemperatureCelsius: current.apparentTemperature.converted(to: .celsius).value,
+            dewPointCelsius: current.dewPoint.converted(to: .celsius).value,
+            humidity: current.humidity,
+            pressureHPa: current.pressure.converted(to: .hectopascals).value,
+            uvIndex: current.uvIndex.value,
+            windSpeedKmh: windSpeed,
+            windGustsKmh: current.wind.gust?.converted(to: .kilometersPerHour).value ?? windSpeed,
+            visibilityMeters: current.visibility.converted(to: .meters).value,
+            condition: WeatherCondition(current.condition, cloudCover: current.cloudCover),
+            isDay: current.isDaylight
+        )
+    }
+}
+
+extension DailyConditions {
+    init(_ day: DayWeather) {
+        self.init(
+            date: day.date,
+            // Daily forecasts have no cloud cover, so a merely windy or hot day shows as partly cloudy.
+            condition: WeatherCondition(day.condition, cloudCover: 0.5),
+            lowCelsius: day.lowTemperature.converted(to: .celsius).value,
+            highCelsius: day.highTemperature.converted(to: .celsius).value,
+            precipitationProbability: Int((day.precipitationChance * 100).rounded()),
+            sunrise: day.sun.sunrise,
+            sunset: day.sun.sunset
+        )
+    }
+}
+
 extension HourlyConditions {
     init(_ hour: HourWeather) {
         let windSpeed = hour.wind.speed.converted(to: .kilometersPerHour).value
