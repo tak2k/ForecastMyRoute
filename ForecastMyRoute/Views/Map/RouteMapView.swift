@@ -101,6 +101,8 @@ private struct WeatherPinView: View {
                         .background(BSColor.info, in: RoundedRectangle(cornerRadius: BSRadius.sm, style: .continuous))
                 }
             }
+            // The map offers less width than the label needs, which cut the rain chance to "5...".
+            .fixedSize()
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(BSColor.bodyBackground, in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))

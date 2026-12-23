@@ -10,7 +10,7 @@ struct RoutePlannerView: View {
 
     @Query(sort: \SavedTrip.lastUsedAt, order: .reverse) private var savedTrips: [SavedTrip]
 
-    @State private var isCompactDrawerExpanded: Bool = false
+    @State private var isRouteDetailsOpen: Bool = true
 
     private var isRegularWidth: Bool {
         horizontalSizeClass == .regular
@@ -134,8 +134,7 @@ struct RoutePlannerView: View {
             VStack(spacing: 10) {
                 if let plan = viewModel.routePlan {
                     stopFilterToolbar
-                    routeDetailsCard(plan: plan)
-                        .frame(maxHeight: .infinity)
+                    collapsibleRouteDetails(plan: plan, openHeight: .infinity)
                 } else {
                     emptyWelcomeCard
                 }
@@ -373,31 +372,62 @@ struct RoutePlannerView: View {
     // MARK: - Compact Bottom Drawer (iPhone Bootstrap Card)
 
     private func compactBottomDrawer(plan: RoutePlan) -> some View {
+        collapsibleRouteDetails(plan: plan, openHeight: 420)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
+    }
+
+    /// The route details with a bar on top that shrinks them to one line, leaving the map in view.
+    private func collapsibleRouteDetails(plan: RoutePlan, openHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
-                    isCompactDrawerExpanded.toggle()
+                    isRouteDetailsOpen.toggle()
                 }
             } label: {
-                HStack {
-                    Text(isCompactDrawerExpanded ? "Collapse Route Details" : "Expand Route Details")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(BSColor.mutedText)
+                HStack(spacing: 8) {
+                    if isRouteDetailsOpen {
+                        Text("Route Details")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BSColor.mutedText)
+                    } else {
+                        BSBadge(
+                            text: plan.overallSeverity.label,
+                            icon: plan.overallSeverity.badgeIcon,
+                            variant: plan.overallSeverity.bsVariant
+                        )
+                        Text("\(settings.formatDuration(plan.expectedTravelTimeSeconds)) · ETA \(settings.formatTime(plan.arrivalDate))")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BSColor.bodyText)
+                            .lineLimit(1)
+                    }
                     Spacer()
-                    Image(systemName: isCompactDrawerExpanded ? "chevron.down" : "chevron.up")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(BSColor.primary)
+                    Text(isRouteDetailsOpen ? "Hide" : "Show")
+                        .font(.caption.weight(.semibold))
+                    Image(systemName: isRouteDetailsOpen ? "chevron.down" : "chevron.up")
+                        .font(.caption.weight(.bold))
                 }
+                .foregroundStyle(BSColor.primary)
                 .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .frame(minHeight: 44)
                 .background(BSColor.tertiaryBackground)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityHint(isRouteDetailsOpen ? "Hides the route details" : "Shows the route details")
 
             Divider().overlay(BSColor.border)
 
-            routeDetailsCard(plan: plan, compactMode: true)
-                .frame(maxHeight: isCompactDrawerExpanded ? 460 : 215)
+            if isRouteDetailsOpen {
+                routeDetailsCard(plan: plan)
+                    .frame(maxHeight: openHeight)
+            } else {
+                // The map still shows Apple's weather, so its credit has to stay.
+                AppleWeatherAttributionView()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(BSColor.tertiaryBackground)
+            }
         }
         .background(BSColor.bodyBackground)
         .clipShape(RoundedRectangle(cornerRadius: BSRadius.lg, style: .continuous))
@@ -406,13 +436,11 @@ struct RoutePlannerView: View {
                 .stroke(BSColor.border, lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.14), radius: 10, y: -2)
-        .padding(.horizontal, 10)
-        .padding(.bottom, 8)
     }
 
     // MARK: - Route Details Card (.card + .nav-tabs)
 
-    private func routeDetailsCard(plan: RoutePlan, compactMode: Bool = false) -> some View {
+    private func routeDetailsCard(plan: RoutePlan) -> some View {
         let isSaved = savedTrip(matching: plan) != nil
 
         return VStack(spacing: 0) {
@@ -524,12 +552,6 @@ struct RoutePlannerView: View {
                 .background(BSColor.tertiaryBackground)
         }
         .background(BSColor.bodyBackground)
-        .clipShape(RoundedRectangle(cornerRadius: compactMode ? 0 : BSRadius.lg, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: compactMode ? 0 : BSRadius.lg, style: .continuous)
-                .stroke(compactMode ? Color.clear : BSColor.border, lineWidth: 1)
-        )
-        .shadow(color: compactMode ? .clear : .black.opacity(0.1), radius: 8, y: 3)
     }
 
     private var bootstrapNavTabs: some View {
