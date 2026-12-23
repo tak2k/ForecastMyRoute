@@ -123,58 +123,72 @@ final class HomeWeatherTests: XCTestCase {
 
 private func makeDay(_ offset: Int, low: Double, high: Double) -> DailyConditions {
     let date = Date().addingTimeInterval(Double(offset) * 86_400)
+    let conditions: [WeatherCondition] = [.partlyCloudy, .lightSnow, .clearSky, .lightRain]
+    let rainChances: [Int] = [0, 70, 5, 40]
     return DailyConditions(
         date: date,
-        condition: [.partlyCloudy, .lightSnow, .clearSky, .lightRain][offset % 4],
+        condition: conditions[offset % 4],
         lowCelsius: low,
         highCelsius: high,
-        precipitationProbability: [0, 70, 5, 40][offset % 4],
+        precipitationProbability: rainChances[offset % 4],
         sunrise: date,
         sunset: date.addingTimeInterval(9 * 3600)
     )
 }
 
+private func makeHour(_ hour: Int, temperature: Double) -> HourlyConditions {
+    let offset = Double(hour)
+    let condition: WeatherCondition = hour < 4 ? .clearSky : .lightSnow
+    return HourlyConditions(
+        date: Date().addingTimeInterval(offset * 3600),
+        temperatureCelsius: temperature - offset / 3,
+        apparentTemperatureCelsius: temperature,
+        precipitationProbability: hour * 4,
+        precipitationMM: 0,
+        windSpeedKmh: 10,
+        windGustsKmh: 12,
+        visibilityMeters: 16_000,
+        condition: condition,
+        isDay: hour < 6
+    )
+}
+
 private func makeWeather(temperature: Double, isDay: Bool = true) -> LocalWeather {
-    LocalWeather(
-        current: CurrentConditions(
-            temperatureCelsius: temperature,
-            apparentTemperatureCelsius: temperature - 3,
-            dewPointCelsius: -4,
-            humidity: 0.42,
-            pressureHPa: 1016,
-            uvIndex: 3,
-            windSpeedKmh: 18,
-            windGustsKmh: 34,
-            visibilityMeters: 16_000,
-            condition: .partlyCloudy,
-            isDay: isDay
-        ),
-        hourly: (0..<24).map { hour in
-            HourlyConditions(
-                date: Date().addingTimeInterval(Double(hour) * 3600),
-                temperatureCelsius: temperature - Double(hour) / 3,
-                apparentTemperatureCelsius: temperature,
-                precipitationProbability: hour * 4,
-                precipitationMM: 0,
-                windSpeedKmh: 10,
-                windGustsKmh: 12,
-                visibilityMeters: 16_000,
-                condition: hour < 4 ? .clearSky : .lightSnow,
-                isDay: hour < 6
-            )
-        },
-        daily: (0..<10).map { makeDay($0, low: Double($0 % 4) * -5, high: 6 + Double($0 % 3) * 4) },
-        alerts: [WeatherAlert(
-            id: "1",
-            event: "Winter Weather Advisory",
-            severity: .moderate,
-            headline: "Winter Weather Advisory until 6 AM",
-            descriptionText: "",
-            instruction: nil,
-            areaDescription: "Denver",
-            effective: nil,
-            expires: nil
-        )],
+    let current = CurrentConditions(
+        temperatureCelsius: temperature,
+        apparentTemperatureCelsius: temperature - 3,
+        dewPointCelsius: -4,
+        humidity: 0.42,
+        pressureHPa: 1016,
+        uvIndex: 3,
+        windSpeedKmh: 18,
+        windGustsKmh: 34,
+        visibilityMeters: 16_000,
+        condition: .partlyCloudy,
+        isDay: isDay
+    )
+    let hourly: [HourlyConditions] = (0..<24).map { makeHour($0, temperature: temperature) }
+    let daily: [DailyConditions] = (0..<10).map { (day: Int) -> DailyConditions in
+        let low = Double(day % 4) * -5.0
+        let high = 6.0 + Double(day % 3) * 4.0
+        return makeDay(day, low: low, high: high)
+    }
+    let alert = WeatherAlert(
+        id: "1",
+        event: "Winter Weather Advisory",
+        severity: .moderate,
+        headline: "Winter Weather Advisory until 6 AM",
+        descriptionText: "",
+        instruction: nil,
+        areaDescription: "Denver",
+        effective: nil,
+        expires: nil
+    )
+    return LocalWeather(
+        current: current,
+        hourly: hourly,
+        daily: daily,
+        alerts: [alert],
         alertCheckFailed: false,
         timeZone: .current,
         fetchedAt: Date()
