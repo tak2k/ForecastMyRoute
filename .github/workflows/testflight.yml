@@ -29,7 +29,7 @@ jobs:
       - name: Check the key and app listing
         run: python3 .github/scripts/check_app_store_connect.py
         env:
-          BUNDLE_ID: ${{ vars.APP_BUNDLE_ID || 'com.tak2k.forecastmyroute' }}
+          BUNDLE_ID: ${{ vars.APP_BUNDLE_ID || 'Com.tak2k.forecastmyroute' }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
@@ -115,7 +115,7 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath build/ForecastMyRoute.xcarchive \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            PRODUCT_BUNDLE_IDENTIFIER="${APP_BUNDLE_ID:-com.tak2k.forecastmyroute}" \
+            PRODUCT_BUNDLE_IDENTIFIER="${APP_BUNDLE_ID:-Com.tak2k.forecastmyroute}" \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO

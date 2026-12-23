@@ -33,7 +33,7 @@ Every push to `main` runs `.github/workflows/ios-ci.yml` on GitHub’s `macos-15
 ### 2. Release to TestFlight with GitHub Actions
 Everything here can be done in a web browser with a paid Apple Developer membership.
 
-1. Under **Certificates, Identifiers & Profiles**, register the app ID `com.tak2k.forecastmyroute` and turn on **WeatherKit** under both **Capabilities** and **App Services**.
+1. Under **Certificates, Identifiers & Profiles**, register the app ID `Com.tak2k.forecastmyroute` and turn on **WeatherKit** under both **Capabilities** and **App Services**.
 2. In [App Store Connect](https://appstoreconnect.apple.com), create a new iOS app that uses that ID.
 3. Under **Users and Access → Integrations → App Store Connect API**, create a team key with the **Admin** role. Developers report that App Manager keys can't sign App Store builds this way.
 4. Add these **repository secrets** in GitHub (`Settings → Secrets and variables → Actions`). Never commit them:

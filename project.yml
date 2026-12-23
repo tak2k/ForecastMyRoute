@@ -59,7 +59,7 @@ targets:
         com.apple.developer.weatherkit: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tak2k.forecastmyroute
+        PRODUCT_BUNDLE_IDENTIFIER: Com.tak2k.forecastmyroute
         PRODUCT_NAME: ForecastMyRoute
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -79,7 +79,7 @@ targets:
       - target: ForecastMyRoute
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tak2k.forecastmyroute.tests
+        PRODUCT_BUNDLE_IDENTIFIER: Com.tak2k.forecastmyroute.tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ForecastMyRoute.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ForecastMyRoute"
         BUNDLE_LOADER: "$(TEST_HOST)"
