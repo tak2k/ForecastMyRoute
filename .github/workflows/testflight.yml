@@ -40,6 +40,10 @@ jobs:
         env:
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
 
+      - name: Check the radar source
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/check_radar.py
+
   archive-and-upload:
     needs: check-apple-setup
     if: ${{ !inputs.check_only }}
