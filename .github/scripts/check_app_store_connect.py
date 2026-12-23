@@ -74,13 +74,18 @@ token = make_token(
     os.environ["APP_STORE_CONNECT_PRIVATE_KEY"],
 )
 
-apps = get(token, "apps", **{"filter[bundleId]": bundle_id})["data"]
+apps = get(token, "apps", limit=200)["data"]
 print("The key works.")
 
-# Apple's filters can also return IDs that only start with the one asked for.
-ids = get(token, "bundleIds", **{"filter[identifier]": bundle_id, "include": "bundleIdCapabilities"})
+ids = get(token, "bundleIds", limit=200, include="bundleIdCapabilities")
 registered = [item for item in ids["data"] if item["attributes"]["identifier"] == bundle_id]
 if not registered:
+    for item in ids["data"]:
+        found = item["attributes"]["identifier"]
+        if found.lower() == bundle_id.lower():
+            listed = any(app["attributes"]["bundleId"] == found for app in apps)
+            print(f"App listing using {found}: {'yes' if listed else 'no'}")
+            fail(f"The app ID is registered as {found}, but the project uses {bundle_id}. Capital letters have to match.")
     fail(f"The app ID {bundle_id} isn't registered. Add it under Certificates, Identifiers & Profiles.")
 print(f"The app ID {bundle_id} is registered.")
 
