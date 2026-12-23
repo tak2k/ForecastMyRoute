@@ -8,6 +8,42 @@ protocol StopSearching: Sendable {
         categories: Set<StopCategory>,
         maxDetourMeters: Double
     ) async -> [RouteStop]
+
+    /// Finds stops in one part of the map that are still close enough to the route.
+    func searchStops(
+        in area: MapArea,
+        for plan: RoutePlan,
+        category: StopCategory,
+        maxDetourMeters: Double
+    ) async -> [RouteStop]
+}
+
+/// A rectangle of the map.
+struct MapArea: Hashable, Sendable {
+    let center: Coordinate
+    let latitudeDelta: Double
+    let longitudeDelta: Double
+
+    var region: MKCoordinateRegion {
+        MKCoordinateRegion(
+            center: center.clCoordinate,
+            span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
+        )
+    }
+
+    /// `margin` is in degrees.
+    func contains(_ coordinate: Coordinate, margin: Double = 0) -> Bool {
+        abs(coordinate.latitude - center.latitude) <= latitudeDelta / 2 + margin
+            && abs(coordinate.longitude - center.longitude) <= longitudeDelta / 2 + margin
+    }
+
+    /// Whether a search of this area already answers for `other`. Each search returns a limited number of
+    /// places, so a much larger area doesn't count.
+    func covers(_ other: MapArea) -> Bool {
+        latitudeDelta <= other.latitudeDelta * 1.6
+            && abs(other.center.latitude - center.latitude) + other.latitudeDelta / 2 <= latitudeDelta / 2 * 1.2
+            && abs(other.center.longitude - center.longitude) + other.longitudeDelta / 2 <= longitudeDelta / 2 * 1.2
+    }
 }
 
 struct RoutePOIService: StopSearching {
@@ -22,11 +58,12 @@ struct RoutePOIService: StopSearching {
 
         let searchCenters = RouteSamplingEngine.sampleSearchCenters(
             along: plan.polylineCoordinates,
-            maxCenters: 6
+            maxCenters: 10
         )
         let searchSpanDelta = max(0.08, min(0.35, (maxDetourMeters * 2.5) / 111_000.0))
-        let cumulative = RouteSamplingEngine.cumulativeDistances(along: plan.polylineCoordinates)
-        let polylineLength = max(cumulative.last ?? plan.totalDistanceMeters, 1.0)
+        let areas = searchCenters.map {
+            MapArea(center: $0, latitudeDelta: searchSpanDelta, longitudeDelta: searchSpanDelta)
+        }
 
         var rawStops: [RouteStop] = []
 
@@ -34,40 +71,43 @@ struct RoutePOIService: StopSearching {
             if Task.isCancelled { break }
             let categoryStops = await searchCategory(
                 category,
-                centers: searchCenters,
-                spanDelta: searchSpanDelta,
+                areas: areas,
                 plan: plan,
-                polylineLength: polylineLength,
                 maxDetourMeters: maxDetourMeters
             )
             rawStops.append(contentsOf: categoryStops)
         }
 
-        let deduplicated = deduplicateStops(rawStops)
-        return deduplicated.sorted { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters }
+        return Self.merge(rawStops, into: [])
+    }
+
+    func searchStops(
+        in area: MapArea,
+        for plan: RoutePlan,
+        category: StopCategory,
+        maxDetourMeters: Double
+    ) async -> [RouteStop] {
+        await searchCategory(category, areas: [area], plan: plan, maxDetourMeters: maxDetourMeters)
     }
 
     private func searchCategory(
         _ category: StopCategory,
-        centers: [Coordinate],
-        spanDelta: Double,
+        areas: [MapArea],
         plan: RoutePlan,
-        polylineLength: Double,
         maxDetourMeters: Double
     ) async -> [RouteStop] {
+        let cumulative = RouteSamplingEngine.cumulativeDistances(along: plan.polylineCoordinates)
+        let polylineLength = max(cumulative.last ?? plan.totalDistanceMeters, 1.0)
         var found: [RouteStop] = []
 
-        for center in centers {
+        for area in areas {
             if Task.isCancelled { break }
 
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = category.searchTerm
             request.pointOfInterestFilter = MKPointOfInterestFilter(including: category.poiCategories)
             request.resultTypes = .pointOfInterest
-            request.region = MKCoordinateRegion(
-                center: center.clCoordinate,
-                span: MKCoordinateSpan(latitudeDelta: spanDelta, longitudeDelta: spanDelta)
-            )
+            request.region = area.region
 
             let search = MKLocalSearch(request: request)
             guard let response = try? await search.start() else {
@@ -110,8 +150,9 @@ struct RoutePOIService: StopSearching {
         return found
     }
 
-    private func deduplicateStops(_ stops: [RouteStop]) -> [RouteStop] {
-        var kept: [RouteStop] = []
+    /// Adds the stops that aren't in `existing` yet, in order along the route.
+    static func merge(_ stops: [RouteStop], into existing: [RouteStop]) -> [RouteStop] {
+        var kept = existing
         for stop in stops {
             let isDuplicate = kept.contains { existing in
                 guard existing.category == stop.category else { return false }
@@ -123,7 +164,7 @@ struct RoutePOIService: StopSearching {
                 kept.append(stop)
             }
         }
-        return kept
+        return kept.sorted { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters }
     }
 
     private static func formatAddress(from placemark: MKPlacemark) -> String {

@@ -61,6 +61,16 @@ struct RouteMapView: View {
                 }
             }
         }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            viewModel.mapMoved(
+                to: MapArea(
+                    center: Coordinate(context.region.center),
+                    latitudeDelta: context.region.span.latitudeDelta,
+                    longitudeDelta: context.region.span.longitudeDelta
+                ),
+                settings: settings
+            )
+        }
         .mapStyle(viewModel.mapVisualStyle.mapStyle)
         .mapControls {
             MapCompass()

@@ -169,9 +169,11 @@ struct HomeWeatherContent: View {
 
                         VStack(spacing: 2) {
                             conditionIcon(day.condition, isDay: true)
-                            rainChance(day.precipitationProbability)
+                            if day.precipitationProbability >= 10 {
+                                rainChance(day.precipitationProbability)
+                            }
                         }
-                        .frame(width: 42)
+                        .frame(width: 42, height: 44)
 
                         Text(settings.formatTemperature(day.lowCelsius))
                             .foregroundStyle(BSColor.mutedText)
@@ -282,9 +284,15 @@ struct HomeWeatherContent: View {
     // MARK: - Shared pieces
 
     private func conditionIcon(_ condition: WeatherCondition, isDay: Bool) -> some View {
-        Image(systemName: condition.sfSymbol(isDay: isDay))
+        let isPartlyCloudy = condition == .partlyCloudy
+        let isSunny = isDay && !isPartlyCloudy && condition.baseSeverity == .clear
+        let mainColor = isSunny ? BSColor.warning : BSColor.secondary
+
+        // The second color is for the sun behind the cloud.
+        return Image(systemName: condition.sfSymbol(isDay: isDay))
             .font(.title3)
-            .foregroundStyle(condition.baseSeverity == .clear && isDay ? BSColor.warning : BSColor.secondary)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(mainColor, isPartlyCloudy && isDay ? BSColor.warning : mainColor)
             .frame(height: 24)
             .accessibilityLabel(condition.title)
     }

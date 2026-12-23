@@ -141,12 +141,18 @@ final class RoutePlannerViewModel {
 
     var isLoadingRoute: Bool = false
     var loadingStatusText: String = ""
-    var isLoadingStops: Bool { !stopsTasks.isEmpty }
+    var isLoadingStops: Bool { !stopsTasks.isEmpty || areaTask != nil }
     var errorMessage: String?
 
     private var routeTask: Task<Void, Never>?
     /// One search per category, so starting one never cancels another.
     private var stopsTasks: [StopCategory: Task<Void, Never>] = [:]
+
+    /// About 100 miles top to bottom. Further out, one search can't fill the screen usefully.
+    private static let widestAreaSearch = 1.5
+    private var areaTask: Task<Void, Never>?
+    private var visibleArea: MapArea?
+    private var searchedAreas: [StopCategory: [MapArea]] = [:]
 
     init(
         routeService: RouteService = RouteService(),
@@ -334,6 +340,7 @@ final class RoutePlannerViewModel {
             if stopsByCategory[category] == nil && stopsTasks[category] == nil {
                 loadStops(for: [category], maxDetourMeters: settings.maxDetourMeters)
             }
+            searchVisibleArea(settings: settings)
         }
     }
 
@@ -367,7 +374,7 @@ final class RoutePlannerViewModel {
                 )
                 if Task.isCancelled { return }
 
-                stopsByCategory[category] = results
+                stopsByCategory[category] = RoutePOIService.merge(results, into: stopsByCategory[category] ?? [])
                 stopsTasks[category] = nil
             }
         }
@@ -376,6 +383,49 @@ final class RoutePlannerViewModel {
     private func cancelStopSearches() {
         stopsTasks.values.forEach { $0.cancel() }
         stopsTasks = [:]
+        areaTask?.cancel()
+        areaTask = nil
+        searchedAreas = [:]
+    }
+
+    /// Call when the map stops moving, to look for more stops in the part now showing.
+    func mapMoved(to area: MapArea, settings: AppSettings) {
+        visibleArea = area
+        searchVisibleArea(settings: settings)
+    }
+
+    private func searchVisibleArea(settings: AppSettings) {
+        // Whatever was being searched is no longer what's on screen.
+        areaTask?.cancel()
+        areaTask = nil
+
+        guard let plan = routePlan, let area = visibleArea, area.latitudeDelta <= Self.widestAreaSearch else { return }
+        let categories = StopCategory.allCases.filter { category in
+            enabledStopCategories.contains(category)
+                && !(searchedAreas[category] ?? []).contains { $0.covers(area) }
+        }
+        let detourMeters = settings.maxDetourMeters
+        let detourDegrees = detourMeters / 80_000
+        guard !categories.isEmpty,
+              plan.polylineCoordinates.contains(where: { area.contains($0, margin: detourDegrees) }) else { return }
+
+        areaTask = Task {
+            // Wait for the map to settle, because Apple limits how often apps can search.
+            try? await Task.sleep(for: .milliseconds(500))
+            for category in categories {
+                if Task.isCancelled { return }
+                let results = await poiService.searchStops(
+                    in: area,
+                    for: plan,
+                    category: category,
+                    maxDetourMeters: detourMeters
+                )
+                if Task.isCancelled { return }
+                stopsByCategory[category] = RoutePOIService.merge(results, into: stopsByCategory[category] ?? [])
+                searchedAreas[category, default: []].append(area)
+            }
+            areaTask = nil
+        }
     }
 
     func focusOn(coordinate: Coordinate, spanDelta: Double = 0.22) {
