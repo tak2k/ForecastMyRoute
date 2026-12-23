@@ -52,6 +52,7 @@ enum RouteForecastBuilder {
                 expectedTravelTimeSeconds: waypoint.expectedTravelTimeSeconds,
                 eta: shiftedETA,
                 localityName: waypoint.localityName,
+                stateCode: waypoint.stateCode,
                 isOrigin: waypoint.isOrigin,
                 isDestination: waypoint.isDestination
             )

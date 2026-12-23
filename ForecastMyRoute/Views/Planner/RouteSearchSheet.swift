@@ -10,6 +10,7 @@ struct RouteSearchSheet: View {
     @Environment(RoutePlannerViewModel.self) private var viewModel
     @Environment(AppSettings.self) private var settings
     @Environment(LocationService.self) private var locationService
+    @Environment(PlusStore.self) private var plus
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchCompleter = PlaceSearchCompleter()
@@ -21,6 +22,7 @@ struct RouteSearchSheet: View {
     @State private var activeField: ActiveField = .destination
     @State private var isResolving: Bool = false
     @State private var localError: String?
+    @State private var paywallFeature: PlusFeature?
 
     var body: some View {
         NavigationStack {
@@ -184,10 +186,17 @@ struct RouteSearchSheet: View {
                     .buttonStyle(BSButtonStyle(variant: .primary, size: .lg, fullWidth: true))
                     .disabled(isResolving || originText.trimmingCharacters(in: .whitespaces).isEmpty || destinationText.trimmingCharacters(in: .whitespaces).isEmpty)
                     .opacity((isResolving || originText.trimmingCharacters(in: .whitespaces).isEmpty || destinationText.trimmingCharacters(in: .whitespaces).isEmpty) ? 0.6 : 1.0)
+
+                    if !plus.isPlus {
+                        Text("\(plus.routesLeft()) of \(PlusStore.freeRoutesPerMonth) free route forecasts left this month")
+                            .font(.caption)
+                            .foregroundStyle(BSColor.mutedText)
+                    }
                 }
                 .padding(14)
             }
             .background(BSColor.tertiaryBackground)
+            .sheet(item: $paywallFeature) { PaywallView(feature: $0) }
             .navigationTitle("Plan Your Drive")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -279,6 +288,15 @@ struct RouteSearchSheet: View {
                     finalDestination = selectedDestination
                 } else {
                     finalDestination = try await searchCompleter.search(query: destinationText)
+                }
+
+                if let feature = plus.blockedFeature(from: finalOrigin, to: finalDestination, departure: selectedDeparture) {
+                    // Keep what was resolved, so subscribing leads straight back to this trip.
+                    selectedOrigin = finalOrigin
+                    selectedDestination = finalDestination
+                    paywallFeature = feature
+                    isResolving = false
+                    return
                 }
 
                 viewModel.origin = finalOrigin

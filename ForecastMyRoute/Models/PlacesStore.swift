@@ -19,8 +19,12 @@ final class PlacesStore {
         self.selected = Self.read(RouteLocation.self, Self.selectedKey, from: defaults)
     }
 
+    func contains(_ place: RouteLocation) -> Bool {
+        places.contains { $0.coordinate.weatherKey == place.coordinate.weatherKey }
+    }
+
     func select(_ place: RouteLocation) {
-        if !places.contains(where: { $0.coordinate.weatherKey == place.coordinate.weatherKey }) {
+        if !contains(place) {
             places.append(place)
         }
         selected = place

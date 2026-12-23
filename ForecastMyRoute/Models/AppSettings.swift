@@ -28,6 +28,16 @@ enum PreferredMapsApp: String, CaseIterable, Identifiable, Sendable {
     var title: String { self == .appleMaps ? "Apple Maps" : "Google Maps" }
 }
 
+enum FuelGrade: String, CaseIterable, Identifiable, Sendable {
+    case regular
+    case midgrade
+    case premium
+    case diesel
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+}
+
 @Observable
 final class AppSettings {
     private enum Keys {
@@ -36,6 +46,9 @@ final class AppSettings {
         static let maxDetourMiles = "fmr_maxDetourMiles"
         static let checkpointIntervalMinutes = "fmr_checkpointIntervalMinutes"
         static let preferredMapsApp = "fmr_preferredMapsApp"
+        static let milesPerGallon = "sf_milesPerGallon"
+        static let tankGallons = "sf_tankGallons"
+        static let fuelGrade = "sf_fuelGrade"
     }
 
     var temperatureUnit: TemperatureUnit {
@@ -58,7 +71,25 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(preferredMapsApp.rawValue, forKey: Keys.preferredMapsApp) }
     }
 
+    var milesPerGallon: Double {
+        didSet { UserDefaults.standard.set(milesPerGallon, forKey: Keys.milesPerGallon) }
+    }
+
+    var tankGallons: Double {
+        didSet { UserDefaults.standard.set(tankGallons, forKey: Keys.tankGallons) }
+    }
+
+    var fuelGrade: FuelGrade {
+        didSet { UserDefaults.standard.set(fuelGrade.rawValue, forKey: Keys.fuelGrade) }
+    }
+
     init() {
+        let savedMileage = UserDefaults.standard.double(forKey: Keys.milesPerGallon)
+        self.milesPerGallon = savedMileage > 0 ? savedMileage : 25
+        let savedTank = UserDefaults.standard.double(forKey: Keys.tankGallons)
+        self.tankGallons = savedTank > 0 ? savedTank : 14
+        self.fuelGrade = UserDefaults.standard.string(forKey: Keys.fuelGrade).flatMap(FuelGrade.init) ?? .regular
+
         let usesMetric = Locale.current.measurementSystem == .metric
 
         if let storedTemp = UserDefaults.standard.string(forKey: Keys.temperatureUnit),

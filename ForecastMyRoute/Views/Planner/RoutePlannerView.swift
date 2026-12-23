@@ -5,6 +5,7 @@ struct RoutePlannerView: View {
     @Environment(RoutePlannerViewModel.self) private var viewModel
     @Environment(AppSettings.self) private var settings
     @Environment(LocationService.self) private var locationService
+    @Environment(PlusStore.self) private var plus
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -538,7 +539,17 @@ struct RoutePlannerView: View {
                 case .stops:
                     StopsListView(plan: plan)
                 case .optimizer:
-                    DepartureOptimizerView(plan: plan)
+                    if plus.isPlus {
+                        DepartureOptimizerView(plan: plan)
+                    } else {
+                        PlusLockedCard(feature: .bestTime)
+                    }
+                case .fuel:
+                    if plus.isPlus {
+                        FuelView(plan: plan)
+                    } else {
+                        PlusLockedCard(feature: .fuel)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -619,6 +630,9 @@ struct RoutePlannerView: View {
     private func toggleSavedTrip(plan: RoutePlan) {
         if let existing = savedTrip(matching: plan) {
             modelContext.delete(existing)
+        } else if !plus.isPlus && savedTrips.count >= PlusStore.freeSavedTrips {
+            plus.requestedFeature = .trips
+            return
         } else {
             let trip = SavedTrip(
                 title: "\(plan.origin.displayTitle) → \(plan.destination.displayTitle)",

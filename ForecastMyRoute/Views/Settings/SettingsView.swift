@@ -1,13 +1,18 @@
+import StoreKit
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(RoutePlannerViewModel.self) private var viewModel
+    @Environment(PlusStore.self) private var plus
+    @State private var showManageSubscription = false
 
     private let detourOptions: [Double] = [1.0, 3.0, 5.0, 10.0]
     private let checkpointIntervals: [Int] = [30, 45, 60]
 
     var body: some View {
+        @Bindable var bindableSettings = settings
+
         VStack(spacing: 0) {
             // Bootstrap Dark Navbar
             HStack {
@@ -27,6 +32,8 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(spacing: 14) {
+                    plusCard
+
                     // Units Card
                     BSCard(headerTitle: "Measurement Units", headerIcon: "ruler.fill") {
                         VStack(alignment: .leading, spacing: 14) {
@@ -88,6 +95,26 @@ struct SettingsView: View {
                         .padding(14)
                     }
 
+                    BSCard(headerTitle: "Your Vehicle", headerIcon: "car.fill") {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Stepper(value: $bindableSettings.milesPerGallon, in: 5...80, step: 1) {
+                                Text("\(Int(settings.milesPerGallon)) miles per gallon")
+                            }
+                            Stepper(value: $bindableSettings.tankGallons, in: 5...50, step: 1) {
+                                Text("\(Int(settings.tankGallons)) gallon tank")
+                            }
+                            Picker("Fuel", selection: $bindableSettings.fuelGrade) {
+                                ForEach(FuelGrade.allCases) { Text($0.title).tag($0) }
+                            }
+                            Text("Used to estimate fuel cost and fill-ups on your drives.")
+                                .font(.caption)
+                                .foregroundStyle(BSColor.mutedText)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(BSColor.bodyText)
+                        .padding(14)
+                    }
+
                     // Turn-by-Turn Handoff Card
                     BSCard(headerTitle: "Turn-by-Turn Navigation", headerIcon: "arrow.triangle.turn.up.right.diamond.fill") {
                         VStack(alignment: .leading, spacing: 10) {
@@ -116,6 +143,8 @@ struct SettingsView: View {
                             Divider().overlay(BSColor.border)
                             infoRow(label: "US Severe Alerts", value: "National Weather Service")
                             Divider().overlay(BSColor.border)
+                            infoRow(label: "Average Gas Prices", value: "US EIA")
+                            Divider().overlay(BSColor.border)
                             infoRow(label: "UI Style", value: "Bootstrap 5")
                         }
                     }
@@ -123,6 +152,28 @@ struct SettingsView: View {
                 .padding(16)
             }
             .background(BSColor.tertiaryBackground)
+        }
+        .manageSubscriptionsSheet(isPresented: $showManageSubscription)
+    }
+
+    private var plusCard: some View {
+        BSCard(headerTitle: "SkylineForecast Plus", headerIcon: "star.fill") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(plus.isPlus
+                    ? "You have Plus. Thank you!"
+                    : "Unlimited route forecasts, Best Time to Leave, trip fuel cost and more.")
+                    .font(.subheadline)
+                    .foregroundStyle(BSColor.bodyText)
+                Button(plus.isPlus ? "Manage Subscription" : "See Plus") {
+                    if plus.isPlus {
+                        showManageSubscription = true
+                    } else {
+                        plus.requestedFeature = .overview
+                    }
+                }
+                .buttonStyle(BSButtonStyle(variant: .primary, outlined: plus.isPlus, size: .md, fullWidth: true))
+            }
+            .padding(14)
         }
     }
 

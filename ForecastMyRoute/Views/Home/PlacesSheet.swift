@@ -4,12 +4,14 @@ import SwiftUI
 struct PlacesSheet: View {
     @Environment(PlacesStore.self) private var placesStore
     @Environment(LocationService.self) private var locationService
+    @Environment(PlusStore.self) private var plus
     @Environment(\.dismiss) private var dismiss
 
     @State private var completer = PlaceSearchCompleter(resultTypes: .address)
     @State private var searchText = ""
     @State private var isResolving = false
     @State private var errorMessage: String?
+    @State private var paywallFeature: PlusFeature?
 
     var body: some View {
         NavigationStack {
@@ -45,6 +47,7 @@ struct PlacesSheet: View {
                 errorMessage = nil
                 completer.queryFragment = text
             }
+            .sheet(item: $paywallFeature) { PaywallView(feature: $0) }
             .navigationTitle("Places")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -132,8 +135,13 @@ struct PlacesSheet: View {
         errorMessage = nil
         Task {
             do {
-                placesStore.select(try await completer.resolve(suggestion))
-                dismiss()
+                let place = try await completer.resolve(suggestion)
+                if !plus.isPlus && !placesStore.contains(place) && placesStore.places.count >= PlusStore.freeSavedPlaces {
+                    paywallFeature = .places
+                } else {
+                    placesStore.select(place)
+                    dismiss()
+                }
             } catch {
                 errorMessage = error.localizedDescription
             }

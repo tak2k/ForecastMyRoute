@@ -7,6 +7,7 @@ enum PlannerSheetTab: String, CaseIterable, Identifiable {
     case timeline
     case stops
     case optimizer
+    case fuel
 
     var id: String { rawValue }
 
@@ -15,6 +16,7 @@ enum PlannerSheetTab: String, CaseIterable, Identifiable {
         case .timeline: return "Weather"
         case .stops: return "Stops"
         case .optimizer: return "Best Time"
+        case .fuel: return "Fuel"
         }
     }
 
@@ -23,6 +25,7 @@ enum PlannerSheetTab: String, CaseIterable, Identifiable {
         case .timeline: return "cloud.sun.fill"
         case .stops: return "fuelpump.fill"
         case .optimizer: return "clock.badge.checkmark"
+        case .fuel: return "dollarsign.circle.fill"
         }
     }
 }
@@ -110,6 +113,7 @@ final class RoutePlannerViewModel {
     private let routeService: RouteService
     private let weatherService: any WeatherProviding
     private let poiService: any StopSearching
+    private let plus: PlusStore
 
     var origin: RouteLocation?
     var destination: RouteLocation?
@@ -147,8 +151,10 @@ final class RoutePlannerViewModel {
     init(
         routeService: RouteService = RouteService(),
         weatherService: any WeatherProviding = WeatherKitService(),
-        poiService: any StopSearching = RoutePOIService()
+        poiService: any StopSearching = RoutePOIService(),
+        plus: PlusStore? = nil
     ) {
+        self.plus = plus ?? PlusStore()
         self.routeService = routeService
         self.weatherService = weatherService
         self.poiService = poiService
@@ -161,7 +167,8 @@ final class RoutePlannerViewModel {
             .sorted { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters }
     }
 
-    func planRoute(settings: AppSettings) {
+    /// Sample routes don't use up the free monthly allowance.
+    func planRoute(settings: AppSettings, isSample: Bool = false) {
         guard let origin, let destination else {
             errorMessage = "Choose both a starting point and a destination to map your route."
             return
@@ -223,6 +230,7 @@ final class RoutePlannerViewModel {
                             expectedTravelTimeSeconds: namedWaypoint.expectedTravelTimeSeconds,
                             eta: forecast.waypoint.eta,
                             localityName: namedWaypoint.localityName,
+                            stateCode: namedWaypoint.stateCode,
                             isOrigin: namedWaypoint.isOrigin,
                             isDestination: namedWaypoint.isDestination
                         ),
@@ -262,6 +270,9 @@ final class RoutePlannerViewModel {
                 self.cancelStopSearches()
                 self.stopsByCategory = [:]
                 self.routePlan = plan
+                if !isSample {
+                    self.plus.recordRoute(from: origin, to: destination)
+                }
                 self.isLoadingRoute = false
                 self.loadingStatusText = ""
                 withAnimation(.easeInOut(duration: 0.45)) {
@@ -286,10 +297,14 @@ final class RoutePlannerViewModel {
         destination = preset.destination
         departureDate = Date()
         enabledStopCategories = [.gasStation]
-        planRoute(settings: settings)
+        planRoute(settings: settings, isSample: true)
     }
 
     func loadSavedTrip(_ trip: SavedTrip, settings: AppSettings) {
+        if let feature = plus.blockedFeature(from: trip.originLocation, to: trip.destinationLocation, departure: Date()) {
+            plus.requestedFeature = feature
+            return
+        }
         origin = trip.originLocation
         destination = trip.destinationLocation
         departureDate = Date()
@@ -299,6 +314,13 @@ final class RoutePlannerViewModel {
     func applyDepartureDate(_ newDate: Date, settings: AppSettings) {
         departureDate = newDate
         planRoute(settings: settings)
+    }
+
+    /// Finds gas stations for the Fuel tab without switching on their map pins.
+    func loadGasStationsIfNeeded(settings: AppSettings) {
+        if stopsByCategory[.gasStation] == nil && stopsTasks[.gasStation] == nil {
+            loadStops(for: [.gasStation], maxDetourMeters: settings.maxDetourMeters)
+        }
     }
 
     func toggleStopCategory(_ category: StopCategory, settings: AppSettings) {

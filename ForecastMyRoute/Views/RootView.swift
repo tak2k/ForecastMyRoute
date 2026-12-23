@@ -11,8 +11,12 @@ struct RootView: View {
     @State private var selectedTab: AppTab = .weather
     @Environment(RoutePlannerViewModel.self) private var plannerViewModel
     @Environment(LocationService.self) private var locationService
+    @Environment(PlusStore.self) private var plus
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        @Bindable var bindablePlus = plus
+
         TabView(selection: $selectedTab) {
             HomeView(onPlanDrive: { destination in
                 plannerViewModel.suggestedDestination = destination
@@ -45,6 +49,14 @@ struct RootView: View {
                 .tag(AppTab.settings)
         }
         .tint(BSColor.primary)
+        .sheet(item: $bindablePlus.requestedFeature) { PaywallView(feature: $0) }
+        .task { await plus.start() }
+        .onChange(of: scenePhase) { _, phase in
+            // A subscription can start or end outside the app.
+            if phase == .active {
+                Task { await plus.refresh() }
+            }
+        }
         .onAppear {
             locationService.requestLocation()
         }

@@ -32,6 +32,8 @@ struct RouteWaypoint: Identifiable, Hashable, Sendable {
     let expectedTravelTimeSeconds: TimeInterval
     let eta: Date
     var localityName: String
+    /// Two-letter US state, or nil outside the US or when it couldn't be looked up.
+    var stateCode: String?
     let isOrigin: Bool
     let isDestination: Bool
 
@@ -43,6 +45,7 @@ struct RouteWaypoint: Identifiable, Hashable, Sendable {
         expectedTravelTimeSeconds: TimeInterval,
         eta: Date,
         localityName: String,
+        stateCode: String? = nil,
         isOrigin: Bool = false,
         isDestination: Bool = false
     ) {
@@ -53,6 +56,7 @@ struct RouteWaypoint: Identifiable, Hashable, Sendable {
         self.expectedTravelTimeSeconds = expectedTravelTimeSeconds
         self.eta = eta
         self.localityName = localityName
+        self.stateCode = stateCode
         self.isOrigin = isOrigin
         self.isDestination = isDestination
     }

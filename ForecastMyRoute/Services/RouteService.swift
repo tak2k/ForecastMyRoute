@@ -65,15 +65,16 @@ struct RouteService: Sendable {
 
         for idx in updated.indices {
             if Task.isCancelled { break }
-            if updated[idx].isOrigin || updated[idx].isDestination {
-                continue
-            }
-
+            // Endpoints keep the name the user picked, but still need their state for gas prices.
+            let keepsName = updated[idx].isOrigin || updated[idx].isDestination
             let location = updated[idx].coordinate.clLocation
             if let placemark = try? await geocoder.reverseGeocodeLocation(location).first {
                 let name = Self.formatLocality(from: placemark)
-                if !name.isEmpty {
+                if !keepsName && !name.isEmpty {
                     updated[idx].localityName = name
+                }
+                if placemark.isoCountryCode == "US" {
+                    updated[idx].stateCode = placemark.administrativeArea
                 }
             }
             // Small pause to respect Apple's CLGeocoder rate limits.
