@@ -24,6 +24,15 @@ final class WeatherModelAndParsingTests: XCTestCase {
         }
     }
 
+    func testWeatherErrorsKeepAppleErrorCode() {
+        let setupError = NSError(domain: "WeatherDaemon.WDSJWTAuthenticatorServiceListener.Errors", code: 2)
+        let setupMessage = WeatherServiceError(weatherKitError: setupError).localizedDescription
+        XCTAssertTrue(setupMessage.contains("WDSJWTAuthenticatorServiceListener.Errors 2"))
+
+        let offlineMessage = WeatherServiceError(weatherKitError: URLError(.notConnectedToInternet)).localizedDescription
+        XCTAssertTrue(offlineMessage.contains("Check your connection"))
+    }
+
     func testDepartureComparisonRanksClearWindowHigherThanStorm() {
         let start = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00Z")!
         let storm = HourlyConditions(

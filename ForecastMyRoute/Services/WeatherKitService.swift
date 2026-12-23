@@ -5,7 +5,8 @@ import WeatherKit
 enum WeatherServiceError: LocalizedError {
     case emptyWaypoints
     case forecastUnavailable
-    case serviceUnavailable
+    case offline
+    case serviceUnavailable(code: String)
 
     var errorDescription: String? {
         switch self {
@@ -13,8 +14,20 @@ enum WeatherServiceError: LocalizedError {
             return "No route points were available for weather forecasting."
         case .forecastUnavailable:
             return "No forecast is available for part of this drive. Try an earlier departure time."
-        case .serviceUnavailable:
+        case .offline:
             return "Apple Weather couldn't be reached. Check your connection and try again."
+        case .serviceUnavailable(let code):
+            return "Apple Weather didn't return a forecast. Try again in a few minutes. (Error: \(code))"
+        }
+    }
+
+    /// Keeps Apple's error code, because setup problems and outages otherwise look like a lost connection.
+    init(weatherKitError error: Error) {
+        let error = error as NSError
+        if error.domain == NSURLErrorDomain {
+            self = .offline
+        } else {
+            self = .serviceUnavailable(code: "\(error.domain) \(error.code)")
         }
     }
 }
@@ -93,7 +106,7 @@ struct WeatherKitService: WeatherProviding {
             }
         } catch {
             try Task.checkCancellation()
-            throw WeatherServiceError.serviceUnavailable
+            throw WeatherServiceError(weatherKitError: error)
         }
     }
 }
