@@ -88,7 +88,7 @@ struct RoutePlannerView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("ForecastMyRoute")
+                    Text("SkylineForecast")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
 
