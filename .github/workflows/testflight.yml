@@ -99,6 +99,34 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
 
+      # The export step keeps only the permissions already in the app's signature, so add them here.
+      - name: Attach app permissions to the archive
+        run: |
+          codesign --force --sign - \
+            --entitlements ForecastMyRoute/Resources/ForecastMyRoute.entitlements \
+            build/ForecastMyRoute.xcarchive/Products/Applications/ForecastMyRoute.app
+
+      # Signs without uploading first, because a build that lost WeatherKit would install but show no weather.
+      - name: Check the signed app can use WeatherKit
+        run: |
+          sed 's|<string>upload</string>|<string>export</string>|' ExportOptions.plist > CheckOptions.plist
+          xcodebuild -exportArchive \
+            -archivePath build/ForecastMyRoute.xcarchive \
+            -exportOptionsPlist CheckOptions.plist \
+            -exportPath build/check \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$PWD/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+          unzip -q build/check/*.ipa -d build/check/app
+          if ! codesign -d --entitlements :- build/check/app/Payload/ForecastMyRoute.app | grep -q com.apple.developer.weatherkit; then
+            echo "::error::The signed app is missing WeatherKit. Turn on WeatherKit for the app ID under both Capabilities and App Services."
+            exit 1
+          fi
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+
       - name: Upload archive to TestFlight
         run: |
           xcodebuild -exportArchive \
@@ -115,4 +143,4 @@ jobs:
 
       - name: Clean up private key
         if: always()
-        run: rm -rf private_keys ExportOptions.plist
+        run: rm -rf private_keys ExportOptions.plist CheckOptions.plist

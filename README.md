@@ -2,9 +2,9 @@
 
 **ForecastMyRoute** is a native SwiftUI iOS & iPadOS road-trip weather app that maps your drive with **ETA-matched weather along your route**, active **National Weather Service severe alerts**, a **Best Time to Leave** departure optimizer, and **Gas Stations, Restaurants, and Hotels** discovered along your corridor.
 
-Built with **100% free, zero-API-key data sources** out of the box:
+Data sources, none of which need an API key in the app:
 - **Apple MapKit** (`MKDirections`, `MKLocalSearch`, `MKLocalSearchCompleter`) for driving routes, autocomplete, and gas/restaurant/hotel discovery
-- **Open-Meteo** batch hourly forecasting matched to your exact arrival time at each checkpoint
+- **Apple WeatherKit** hourly forecasting matched to your arrival time at each checkpoint (500,000 calls a month are included with an Apple Developer membership; each checkpoint uses at least one)
 - **National Weather Service (NWS)** active weather alerts for US routes
 
 ---
@@ -33,7 +33,7 @@ Every push to `main` runs `.github/workflows/ios-ci.yml` on GitHub’s `macos-15
 ### 2. Release to TestFlight with GitHub Actions
 Everything here can be done in a web browser with a paid Apple Developer membership.
 
-1. Under **Certificates, Identifiers & Profiles**, register the app ID `com.tak2k.forecastmyroute`.
+1. Under **Certificates, Identifiers & Profiles**, register the app ID `com.tak2k.forecastmyroute` and turn on **WeatherKit** under both **Capabilities** and **App Services**.
 2. In [App Store Connect](https://appstoreconnect.apple.com), create a new iOS app that uses that ID.
 3. Under **Users and Access → Integrations → App Store Connect API**, create a team key with the **Admin** role. Developers report that App Manager keys can't sign App Store builds this way.
 4. Add these **repository secrets** in GitHub (`Settings → Secrets and variables → Actions`). Never commit them:
@@ -60,7 +60,7 @@ Everything here can be done in a web browser with a paid Apple Developer members
 ├── ForecastMyRoute/
 │   ├── App/                            # SwiftUI @main entry point & SwiftData container
 │   ├── Models/                         # Route, weather, alert, stop, saved trip & settings models
-│   ├── Services/                       # RouteSamplingEngine, OpenMeteo, NWS, MapKit & Location
+│   ├── Services/                       # RouteSamplingEngine, WeatherKit, NWS, MapKit & Location
 │   ├── ViewModels/                     # RoutePlannerViewModel
 │   ├── Views/                          # Map, Planner, Timeline, Stops, Optimizer, Trips & Settings
 │   └── Resources/                      # Assets.xcassets (AppIcon, colors) & Entitlements

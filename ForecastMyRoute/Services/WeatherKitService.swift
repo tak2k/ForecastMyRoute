@@ -1,0 +1,151 @@
+import CoreLocation
+import Foundation
+import WeatherKit
+
+enum WeatherServiceError: LocalizedError {
+    case emptyWaypoints
+    case forecastUnavailable
+    case serviceUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyWaypoints:
+            return "No route points were available for weather forecasting."
+        case .forecastUnavailable:
+            return "No forecast is available for part of this drive. Try an earlier departure time."
+        case .serviceUnavailable:
+            return "Apple Weather couldn't be reached. Check your connection and try again."
+        }
+    }
+}
+
+struct WeatherKitService: WeatherProviding {
+    private static let comparisonOffsetsHours = [0, 1, 2, 3, 6, 12, 24]
+
+    private let alertService: NWSAlertService
+
+    init(alertService: NWSAlertService = NWSAlertService()) {
+        self.alertService = alertService
+    }
+
+    func fetchRouteWeather(
+        waypoints: [RouteWaypoint],
+        departureDate: Date,
+        totalDuration: TimeInterval
+    ) async throws -> RouteWeatherResult {
+        guard !waypoints.isEmpty else {
+            throw WeatherServiceError.emptyWaypoints
+        }
+
+        async let hourlyTask = fetchHourlyConditions(for: waypoints)
+        async let alertsTask = alertService.fetchAlerts(for: waypoints)
+
+        let hourly = try await hourlyTask
+        let alertLookup = await alertsTask
+
+        guard let forecasts = RouteForecastBuilder.buildForecasts(
+            waypoints: waypoints,
+            hourly: hourly,
+            departureOffsetSeconds: 0,
+            alertsByWaypointID: alertLookup.alertsByWaypointID
+        ) else {
+            throw WeatherServiceError.forecastUnavailable
+        }
+
+        return RouteWeatherResult(
+            forecasts: forecasts,
+            alerts: RouteForecastBuilder.uniqueAlerts(in: forecasts),
+            alertCheckFailed: alertLookup.checkFailed,
+            departureComparisons: RouteForecastBuilder.buildDepartureComparisons(
+                waypoints: waypoints,
+                hourly: hourly,
+                baseDeparture: departureDate,
+                totalDuration: totalDuration,
+                offsetsHours: Self.comparisonOffsetsHours,
+                alertsByWaypointID: alertLookup.alertsByWaypointID
+            )
+        )
+    }
+
+    /// Fetches each checkpoint once, covering its arrival time for every compared departure.
+    private func fetchHourlyConditions(for waypoints: [RouteWaypoint]) async throws -> [[HourlyConditions]] {
+        let latestOffset = TimeInterval(Self.comparisonOffsetsHours.max() ?? 0) * 3600
+        do {
+            return try await withThrowingTaskGroup(of: (Int, [HourlyConditions]).self) { group in
+                for (index, waypoint) in waypoints.enumerated() {
+                    group.addTask {
+                        let forecast = try await WeatherService.shared.weather(
+                            for: waypoint.coordinate.clLocation,
+                            including: .hourly(
+                                startDate: waypoint.eta.addingTimeInterval(-3600),
+                                endDate: waypoint.eta.addingTimeInterval(latestOffset + 2 * 3600)
+                            )
+                        )
+                        return (index, forecast.forecast.map { HourlyConditions($0) })
+                    }
+                }
+
+                var hourly = [[HourlyConditions]](repeating: [], count: waypoints.count)
+                for try await (index, hours) in group {
+                    hourly[index] = hours
+                }
+                return hourly
+            }
+        } catch {
+            try Task.checkCancellation()
+            throw WeatherServiceError.serviceUnavailable
+        }
+    }
+}
+
+extension HourlyConditions {
+    init(_ hour: HourWeather) {
+        let windSpeed = hour.wind.speed.converted(to: .kilometersPerHour).value
+        self.init(
+            date: hour.date,
+            temperatureCelsius: hour.temperature.converted(to: .celsius).value,
+            apparentTemperatureCelsius: hour.apparentTemperature.converted(to: .celsius).value,
+            precipitationProbability: Int((hour.precipitationChance * 100).rounded()),
+            precipitationMM: hour.precipitationAmount.converted(to: .millimeters).value,
+            windSpeedKmh: windSpeed,
+            windGustsKmh: hour.wind.gust?.converted(to: .kilometersPerHour).value ?? windSpeed,
+            visibilityMeters: hour.visibility.converted(to: .meters).value,
+            condition: WeatherCondition(hour.condition, cloudCover: hour.cloudCover),
+            isDay: hour.isDaylight
+        )
+    }
+}
+
+extension WeatherCondition {
+    init(_ condition: WeatherKit.WeatherCondition, cloudCover: Double) {
+        switch condition {
+        case .clear: self = .clearSky
+        case .mostlyClear: self = .mainlyClear
+        case .partlyCloudy: self = .partlyCloudy
+        case .mostlyCloudy, .cloudy: self = .overcast
+        case .foggy: self = .fog
+        case .haze, .smoky, .blowingDust: self = .haze
+        case .drizzle: self = .drizzle
+        case .freezingDrizzle: self = .freezingDrizzle
+        case .rain: self = .lightRain
+        case .heavyRain: self = .heavyRain
+        case .freezingRain: self = .freezingRain
+        case .sleet, .wintryMix: self = .wintryMix
+        case .snow: self = .lightSnow
+        case .heavySnow, .blizzard, .blowingSnow: self = .heavySnow
+        case .sunShowers: self = .rainShowers
+        case .flurries, .sunFlurries: self = .snowShowers
+        case .thunderstorms, .isolatedThunderstorms, .scatteredThunderstorms, .strongStorms: self = .thunderstorm
+        case .hail: self = .thunderstormHail
+        case .tropicalStorm, .hurricane: self = .tropicalStorm
+        case .breezy, .windy, .hot, .frigid:
+            // These say nothing about the sky, and wind is scored separately.
+            if cloudCover > 0.6 {
+                self = .overcast
+            } else {
+                self = cloudCover > 0.25 ? .partlyCloudy : .clearSky
+            }
+        @unknown default: self = .unknown
+        }
+    }
+}

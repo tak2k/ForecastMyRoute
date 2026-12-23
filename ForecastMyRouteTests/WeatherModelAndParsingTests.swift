@@ -1,82 +1,69 @@
+import WeatherKit
 import XCTest
 @testable import ForecastMyRoute
 
+private typealias WeatherCondition = ForecastMyRoute.WeatherCondition
+
 final class WeatherModelAndParsingTests: XCTestCase {
-    func testWMOCodeMappingAndSeverity() {
-        XCTAssertEqual(WeatherCondition(wmoCode: 0), .clearSky)
-        XCTAssertEqual(WeatherCondition(wmoCode: 0).baseSeverity, .clear)
-        XCTAssertEqual(WeatherCondition(wmoCode: 63), .lightRain)
-        XCTAssertEqual(WeatherCondition(wmoCode: 63).baseSeverity, .caution)
-        XCTAssertEqual(WeatherCondition(wmoCode: 95), .thunderstorm)
-        XCTAssertEqual(WeatherCondition(wmoCode: 95).baseSeverity, .severe)
-        XCTAssertEqual(WeatherCondition(wmoCode: 0).sfSymbol(isDay: true), "sun.max.fill")
-        XCTAssertEqual(WeatherCondition(wmoCode: 0).sfSymbol(isDay: false), "moon.stars.fill")
+    func testConditionSeverityAndIcons() {
+        XCTAssertEqual(WeatherCondition.clearSky.baseSeverity, .clear)
+        XCTAssertEqual(WeatherCondition.lightRain.baseSeverity, .caution)
+        XCTAssertEqual(WeatherCondition.thunderstorm.baseSeverity, .severe)
+        XCTAssertEqual(WeatherCondition.clearSky.sfSymbol(isDay: true), "sun.max.fill")
+        XCTAssertEqual(WeatherCondition.clearSky.sfSymbol(isDay: false), "moon.stars.fill")
     }
 
-    func testDecodeSingleAndBatchOpenMeteoPayloads() throws {
-        let singleJSON = """
-        {
-          "latitude": 37.77,
-          "longitude": -122.42,
-          "hourly": {
-            "time": ["2026-12-22T12:00", "2026-12-22T13:00"],
-            "temperature_2m": [15.5, 16.2],
-            "apparent_temperature": [14.0, 15.0],
-            "precipitation_probability": [10, 45],
-            "precipitation": [0.0, 1.2],
-            "weather_code": [1, 61],
-            "wind_speed_10m": [12.0, 18.0],
-            "wind_gusts_10m": [20.0, 32.0],
-            "visibility": [16000.0, 8000.0],
-            "is_day": [1, 1]
-          }
+    func testAppleWeatherConditionMapping() {
+        XCTAssertEqual(WeatherCondition(WeatherKit.WeatherCondition.clear, cloudCover: 0), .clearSky)
+        XCTAssertEqual(WeatherCondition(WeatherKit.WeatherCondition.rain, cloudCover: 1), .lightRain)
+        XCTAssertEqual(WeatherCondition(WeatherKit.WeatherCondition.windy, cloudCover: 0.9), .overcast)
+        XCTAssertEqual(WeatherCondition(WeatherKit.WeatherCondition.windy, cloudCover: 0.1), .clearSky)
+
+        for dangerous in [WeatherKit.WeatherCondition.blizzard, .hurricane, .freezingRain, .sleet, .strongStorms] {
+            XCTAssertEqual(WeatherCondition(dangerous, cloudCover: 1).baseSeverity, .severe)
         }
-        """
-
-        let singleDecoded = try OpenMeteoWeatherService.decodeLocationResponses(from: Data(singleJSON.utf8))
-        XCTAssertEqual(singleDecoded.count, 1)
-        XCTAssertEqual(singleDecoded[0].hourly.temperature2m.first ?? nil, 15.5)
-
-        let batchJSON = "[\(singleJSON), \(singleJSON)]"
-        let batchDecoded = try OpenMeteoWeatherService.decodeLocationResponses(from: Data(batchJSON.utf8))
-        XCTAssertEqual(batchDecoded.count, 2)
     }
 
-    func testDepartureComparisonRanksClearWindowHigherThanStorm() throws {
-        let json = """
-        {
-          "latitude": 38.0,
-          "longitude": -121.0,
-          "hourly": {
-            "time": ["2026-12-22T12:00", "2026-12-22T13:00", "2026-12-22T14:00"],
-            "temperature_2m": [10.0, 14.0, 18.0],
-            "apparent_temperature": [8.0, 13.0, 18.0],
-            "precipitation_probability": [95, 20, 0],
-            "precipitation": [8.0, 0.2, 0.0],
-            "weather_code": [95, 2, 0],
-            "wind_speed_10m": [42.0, 15.0, 8.0],
-            "wind_gusts_10m": [68.0, 22.0, 12.0],
-            "visibility": [900.0, 12000.0, 16000.0],
-            "is_day": [1, 1, 1]
-          }
-        }
-        """
-        let responses = try OpenMeteoWeatherService.decodeLocationResponses(from: Data(json.utf8))
-        let baseDate = OpenMeteoWeatherService.parseOpenMeteoDates(["2026-12-22T12:00"]).first!
+    func testDepartureComparisonRanksClearWindowHigherThanStorm() {
+        let start = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00Z")!
+        let storm = HourlyConditions(
+            date: start,
+            temperatureCelsius: 10,
+            apparentTemperatureCelsius: 8,
+            precipitationProbability: 95,
+            precipitationMM: 8,
+            windSpeedKmh: 42,
+            windGustsKmh: 68,
+            visibilityMeters: 900,
+            condition: .thunderstorm,
+            isDay: true
+        )
+        let clear = HourlyConditions(
+            date: start.addingTimeInterval(2 * 3600),
+            temperatureCelsius: 18,
+            apparentTemperatureCelsius: 18,
+            precipitationProbability: 0,
+            precipitationMM: 0,
+            windSpeedKmh: 8,
+            windGustsKmh: 12,
+            visibilityMeters: 16000,
+            condition: .clearSky,
+            isDay: true
+        )
         let waypoint = RouteWaypoint(
             index: 0,
             coordinate: Coordinate(latitude: 38.0, longitude: -121.0),
             distanceFromStartMeters: 0,
             expectedTravelTimeSeconds: 0,
-            eta: baseDate,
+            eta: start,
             localityName: "Origin",
             isOrigin: true
         )
 
-        let comparisons = OpenMeteoWeatherService.buildDepartureComparisons(
+        let comparisons = RouteForecastBuilder.buildDepartureComparisons(
             waypoints: [waypoint],
-            responses: responses,
-            baseDeparture: baseDate,
+            hourly: [[storm, clear]],
+            baseDeparture: start,
             totalDuration: 3600,
             offsetsHours: [0, 2]
         )

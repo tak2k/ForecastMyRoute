@@ -55,6 +55,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: ForecastMyRoute/Resources/ForecastMyRoute.entitlements
+      properties:
+        com.apple.developer.weatherkit: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tak2k.forecastmyroute

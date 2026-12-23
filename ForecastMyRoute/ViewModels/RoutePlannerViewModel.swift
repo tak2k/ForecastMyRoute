@@ -144,7 +144,7 @@ final class RoutePlannerViewModel {
 
     init(
         routeService: RouteService = RouteService(),
-        weatherService: any WeatherProviding = OpenMeteoWeatherService(),
+        weatherService: any WeatherProviding = WeatherKitService(),
         poiService: any StopSearching = RoutePOIService()
     ) {
         self.routeService = routeService
@@ -231,7 +231,7 @@ final class RoutePlannerViewModel {
                         windSpeedKmh: forecast.windSpeedKmh,
                         windGustsKmh: forecast.windGustsKmh,
                         visibilityMeters: forecast.visibilityMeters,
-                        weatherCode: forecast.weatherCode,
+                        condition: forecast.condition,
                         isDay: forecast.isDay,
                         alerts: forecast.alerts
                     )

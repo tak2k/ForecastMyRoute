@@ -73,29 +73,10 @@ enum WeatherCondition: String, Codable, Hashable, Sendable {
     case snowShowers
     case thunderstorm
     case thunderstormHail
+    case haze
+    case wintryMix
+    case tropicalStorm
     case unknown
-
-    init(wmoCode: Int) {
-        switch wmoCode {
-        case 0: self = .clearSky
-        case 1: self = .mainlyClear
-        case 2: self = .partlyCloudy
-        case 3: self = .overcast
-        case 45, 48: self = .fog
-        case 51, 53, 55: self = .drizzle
-        case 56, 57: self = .freezingDrizzle
-        case 61, 63: self = .lightRain
-        case 65: self = .heavyRain
-        case 66, 67: self = .freezingRain
-        case 71, 73, 77: self = .lightSnow
-        case 75: self = .heavySnow
-        case 80, 81, 82: self = .rainShowers
-        case 85, 86: self = .snowShowers
-        case 95: self = .thunderstorm
-        case 96, 99: self = .thunderstormHail
-        default: self = .unknown
-        }
-    }
 
     var title: String {
         switch self {
@@ -115,6 +96,9 @@ enum WeatherCondition: String, Codable, Hashable, Sendable {
         case .snowShowers: return "Snow Showers"
         case .thunderstorm: return "Thunderstorm"
         case .thunderstormHail: return "Severe Storm & Hail"
+        case .haze: return "Haze or Smoke"
+        case .wintryMix: return "Sleet or Wintry Mix"
+        case .tropicalStorm: return "Tropical Storm"
         case .unknown: return "Variable"
         }
     }
@@ -131,7 +115,11 @@ enum WeatherCondition: String, Codable, Hashable, Sendable {
             return "cloud.fog.fill"
         case .drizzle:
             return "cloud.drizzle.fill"
-        case .freezingDrizzle, .freezingRain:
+        case .haze:
+            return "sun.haze.fill"
+        case .tropicalStorm:
+            return "hurricane"
+        case .freezingDrizzle, .freezingRain, .wintryMix:
             return "cloud.sleet.fill"
         case .lightRain, .rainShowers:
             return "cloud.rain.fill"
@@ -150,11 +138,12 @@ enum WeatherCondition: String, Codable, Hashable, Sendable {
         switch self {
         case .clearSky, .mainlyClear, .partlyCloudy:
             return .clear
-        case .overcast, .unknown:
+        case .overcast, .haze, .unknown:
             return .moderate
         case .fog, .drizzle, .lightRain, .rainShowers, .lightSnow, .snowShowers:
             return .caution
-        case .freezingDrizzle, .heavyRain, .freezingRain, .heavySnow, .thunderstorm, .thunderstormHail:
+        case .freezingDrizzle, .heavyRain, .freezingRain, .heavySnow, .thunderstorm, .thunderstormHail,
+             .wintryMix, .tropicalStorm:
             return .severe
         }
     }
@@ -163,7 +152,11 @@ enum WeatherCondition: String, Codable, Hashable, Sendable {
         switch self {
         case .fog:
             return "Reduced visibility expected — allow extra following distance."
-        case .freezingDrizzle, .freezingRain:
+        case .haze:
+            return "Haze, smoke or dust may reduce visibility."
+        case .tropicalStorm:
+            return "Tropical storm conditions — avoid driving through this area."
+        case .freezingDrizzle, .freezingRain, .wintryMix:
             return "Icy road hazard — bridges and overpasses may freeze."
         case .heavyRain:
             return "Heavy rain — watch for hydroplaning and standing water."

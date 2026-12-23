@@ -72,9 +72,9 @@ final class RouteSamplingEngineTests: XCTestCase {
         let wp1 = RouteWaypoint(index: 1, coordinate: polyline[1], distanceFromStartMeters: 50_000, expectedTravelTimeSeconds: 1800, eta: now.addingTimeInterval(1800), localityName: "Mid")
         let wp2 = RouteWaypoint(index: 2, coordinate: polyline[2], distanceFromStartMeters: 100_000, expectedTravelTimeSeconds: 3600, eta: now.addingTimeInterval(3600), localityName: "End", isDestination: true)
 
-        let f0 = WaypointForecast(waypoint: wp0, temperatureCelsius: 20, apparentTemperatureCelsius: 20, precipitationProbability: 0, precipitationMM: 0, windSpeedKmh: 10, windGustsKmh: 15, visibilityMeters: 16000, weatherCode: 0, isDay: true, alerts: [])
-        let f1 = WaypointForecast(waypoint: wp1, temperatureCelsius: 14, apparentTemperatureCelsius: 12, precipitationProbability: 85, precipitationMM: 7.5, windSpeedKmh: 30, windGustsKmh: 55, visibilityMeters: 2000, weatherCode: 95, isDay: true, alerts: [])
-        let f2 = WaypointForecast(waypoint: wp2, temperatureCelsius: 18, apparentTemperatureCelsius: 18, precipitationProbability: 10, precipitationMM: 0, windSpeedKmh: 12, windGustsKmh: 18, visibilityMeters: 16000, weatherCode: 1, isDay: true, alerts: [])
+        let f0 = WaypointForecast(waypoint: wp0, temperatureCelsius: 20, apparentTemperatureCelsius: 20, precipitationProbability: 0, precipitationMM: 0, windSpeedKmh: 10, windGustsKmh: 15, visibilityMeters: 16000, condition: .clearSky, isDay: true, alerts: [])
+        let f1 = WaypointForecast(waypoint: wp1, temperatureCelsius: 14, apparentTemperatureCelsius: 12, precipitationProbability: 85, precipitationMM: 7.5, windSpeedKmh: 30, windGustsKmh: 55, visibilityMeters: 2000, condition: .thunderstorm, isDay: true, alerts: [])
+        let f2 = WaypointForecast(waypoint: wp2, temperatureCelsius: 18, apparentTemperatureCelsius: 18, precipitationProbability: 10, precipitationMM: 0, windSpeedKmh: 12, windGustsKmh: 18, visibilityMeters: 16000, condition: .mainlyClear, isDay: true, alerts: [])
 
         let segments = RouteSamplingEngine.buildColoredSegments(polyline: polyline, forecasts: [f0, f1, f2])
         XCTAssertEqual(segments.count, 2)
