@@ -126,13 +126,20 @@ struct HomeWeatherContent: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
                     ForEach(Array(weather.hourly.enumerated()), id: \.element.date) { index, hour in
+                        // The hour's forecast can differ from what it's doing now, which the card above shows.
+                        let isNow = index == 0
                         VStack(spacing: 7) {
-                            Text(index == 0 ? "Now" : settings.formatHour(hour.date, in: weather.timeZone))
+                            Text(isNow ? "Now" : settings.formatHour(hour.date, in: weather.timeZone))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(BSColor.mutedText)
-                            conditionIcon(hour.condition, isDay: hour.isDay)
+                            conditionIcon(
+                                isNow ? weather.current.condition : hour.condition,
+                                isDay: isNow ? weather.current.isDay : hour.isDay
+                            )
                             rainChance(hour.precipitationProbability)
-                            Text(settings.formatTemperature(hour.temperatureCelsius))
+                            Text(settings.formatTemperature(
+                                isNow ? weather.current.temperatureCelsius : hour.temperatureCelsius
+                            ))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(BSColor.bodyText)
                         }
