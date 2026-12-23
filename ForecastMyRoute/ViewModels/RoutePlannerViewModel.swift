@@ -405,9 +405,10 @@ final class RoutePlannerViewModel {
                 && !(searchedAreas[category] ?? []).contains { $0.covers(area) }
         }
         let detourMeters = settings.maxDetourMeters
-        let detourDegrees = detourMeters / 80_000
-        guard !categories.isEmpty,
-              plan.polylineCoordinates.contains(where: { area.contains($0, margin: detourDegrees) }) else { return }
+        guard !categories.isEmpty else { return }
+        let distanceToRoute = RouteSamplingEngine.projectPoint(area.center, onto: plan.polylineCoordinates)
+            .distanceFromRouteMeters
+        guard distanceToRoute <= area.radiusMeters + detourMeters else { return }
 
         areaTask = Task {
             // Wait for the map to settle, because Apple limits how often apps can search.
@@ -422,7 +423,10 @@ final class RoutePlannerViewModel {
                 )
                 if Task.isCancelled { return }
                 stopsByCategory[category] = RoutePOIService.merge(results, into: stopsByCategory[category] ?? [])
-                searchedAreas[category, default: []].append(area)
+                // An empty answer can also mean the search failed, so allow another try.
+                if !results.isEmpty {
+                    searchedAreas[category, default: []].append(area)
+                }
             }
             areaTask = nil
         }

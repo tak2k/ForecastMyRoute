@@ -31,10 +31,15 @@ struct MapArea: Hashable, Sendable {
         )
     }
 
-    /// `margin` is in degrees.
-    func contains(_ coordinate: Coordinate, margin: Double = 0) -> Bool {
-        abs(coordinate.latitude - center.latitude) <= latitudeDelta / 2 + margin
-            && abs(coordinate.longitude - center.longitude) <= longitudeDelta / 2 + margin
+    /// From the center to a corner.
+    var radiusMeters: Double {
+        RouteSamplingEngine.haversineDistanceMeters(
+            from: center,
+            to: Coordinate(
+                latitude: center.latitude + latitudeDelta / 2,
+                longitude: center.longitude + longitudeDelta / 2
+            )
+        )
     }
 
     /// Whether a search of this area already answers for `other`. Each search returns a limited number of
