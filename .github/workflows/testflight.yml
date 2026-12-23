@@ -34,6 +34,12 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
 
+      - name: Check that gas prices can be downloaded
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/fetch_gas_prices.py "$RUNNER_TEMP/gas-prices.json"
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+
   archive-and-upload:
     needs: check-apple-setup
     if: ${{ !inputs.check_only }}

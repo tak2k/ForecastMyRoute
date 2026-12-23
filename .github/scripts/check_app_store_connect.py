@@ -100,3 +100,33 @@ capabilities = sorted(
     if item["type"] == "bundleIdCapabilities" and item["id"] in wanted
 )
 print("Capabilities turned on:", ", ".join(capabilities) or "none")
+
+# The IDs in PlusStore.swift have to exist, or the app has nothing to sell.
+WANTED_PLANS = {"skylineforecast.plus.monthly": "ONE_MONTH", "skylineforecast.plus.yearly": "ONE_YEAR"}
+app_id = next(app["id"] for app in apps if app["attributes"]["bundleId"] == bundle_id)
+found_plans = {}
+for group in get(token, f"apps/{app_id}/subscriptionGroups", limit=50)["data"]:
+    for plan in get(token, f"subscriptionGroups/{group['id']}/subscriptions", limit=50)["data"]:
+        details = plan["attributes"]
+        found_plans[details["productId"]] = details.get("subscriptionPeriod")
+        prices = get(
+            token,
+            f"subscriptions/{plan['id']}/prices",
+            **{"filter[territory]": "USA", "include": "subscriptionPricePoint"},
+        )
+        usd = [
+            item["attributes"]["customerPrice"]
+            for item in prices.get("included", [])
+            if item["type"] == "subscriptionPricePoints"
+        ]
+        offers = get(token, f"subscriptions/{plan['id']}/introductoryOffers", **{"filter[territory]": "USA"})["data"]
+        trials = [f"{o['attributes']['offerMode']} {o['attributes']['duration']}" for o in offers]
+        print(
+            f"Plan {details['productId']}: {details.get('subscriptionPeriod')}, state {details.get('state')},"
+            f" US price {', '.join(usd) or 'not set'}, intro offer {', '.join(trials) or 'none'}"
+        )
+for product_id, period in WANTED_PLANS.items():
+    if product_id not in found_plans:
+        fail(f"There's no subscription with the product ID {product_id}. Found: {', '.join(found_plans) or 'none'}.")
+    if found_plans[product_id] != period:
+        fail(f"{product_id} lasts {found_plans[product_id]}, but should last {period}.")
