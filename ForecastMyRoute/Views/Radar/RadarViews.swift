@@ -78,10 +78,16 @@ struct RadarScreen: View {
     let store: RadarStore
 
     @Environment(\.dismiss) private var dismiss
-    @State private var position = RadarSource.frames(endingAt: .distantPast).count - 1
+    @State private var position = 5
     @State private var isPlaying = false
+    @State private var showsHistory = false
 
-    private var shownFrame: Date? {
+    /// Only the latest image at first, so it isn't competing with the earlier ones to load.
+    private var loadedFrames: [RadarFrame] {
+        showsHistory ? store.frames : store.latest.map { [$0] } ?? []
+    }
+
+    private var shownFrame: RadarFrame? {
         store.frames.indices.contains(position) ? store.frames[position] : store.latest
     }
 
@@ -90,7 +96,7 @@ struct RadarScreen: View {
             VStack(spacing: 0) {
                 RadarMapView(
                     center: center,
-                    frames: store.frames,
+                    frames: loadedFrames,
                     shownFrame: shownFrame,
                     isInteractive: true,
                     onTileFailure: store.tileFailed
@@ -106,13 +112,14 @@ struct RadarScreen: View {
                                     .frame(width: 20, height: 20)
                             }
                             .buttonStyle(BSButtonStyle(variant: .primary, size: .md))
-                            .accessibilityLabel(isPlaying ? "Pause" : "Play the past hour")
+                            .accessibilityLabel(isPlaying ? "Pause" : "Play the past 50 minutes")
 
                             Slider(
                                 value: Binding(
                                     get: { Double(position) },
                                     set: {
                                         isPlaying = false
+                                        showsHistory = true
                                         position = Int($0.rounded())
                                     }
                                 ),
@@ -120,7 +127,7 @@ struct RadarScreen: View {
                                 step: 1
                             )
                             .accessibilityLabel("Radar time")
-                            .accessibilityValue(shownFrame.formatted(date: .omitted, time: .shortened))
+                            .accessibilityValue(shownFrame.date.formatted(date: .omitted, time: .shortened))
                         }
                         RadarStatus(store: store, shownFrame: shownFrame)
                     } else {
@@ -142,8 +149,13 @@ struct RadarScreen: View {
                 }
             }
         }
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            showsHistory = true
+        }
         .task(id: isPlaying) {
             guard isPlaying else { return }
+            showsHistory = true
             while !Task.isCancelled {
                 let last = max(0, store.frames.count - 1)
                 position = position >= last ? 0 : position + 1
@@ -155,11 +167,11 @@ struct RadarScreen: View {
 
 private struct RadarStatus: View {
     let store: RadarStore
-    let shownFrame: Date
+    let shownFrame: RadarFrame
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Radar at \(shownFrame.formatted(date: .omitted, time: .shortened))")
+            Text("Radar at \(shownFrame.date.formatted(date: .omitted, time: .shortened))")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(BSColor.bodyText)
             if store.isOutdated() {

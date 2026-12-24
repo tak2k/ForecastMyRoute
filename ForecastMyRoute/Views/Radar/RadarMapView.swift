@@ -4,8 +4,8 @@ import SwiftUI
 /// SwiftUI's own map can't draw image layers, so this wraps the UIKit one.
 struct RadarMapView: UIViewRepresentable {
     let center: Coordinate
-    let frames: [Date]
-    let shownFrame: Date?
+    let frames: [RadarFrame]
+    let shownFrame: RadarFrame?
     let isInteractive: Bool
     let onTileFailure: @MainActor () -> Void
 
@@ -45,15 +45,20 @@ struct RadarMapView: UIViewRepresentable {
         }
 
         if coordinator.overlays.map(\.frame) != frames {
-            map.removeOverlays(coordinator.overlays)
+            // Keep the layers that are still wanted, so adding the earlier images doesn't reload the latest.
+            let current = Dictionary(uniqueKeysWithValues: coordinator.overlays.map { ($0.frame, $0) })
+            map.removeOverlays(coordinator.overlays.filter { !frames.contains($0.frame) })
             let onTileFailure = onTileFailure
+            coordinator.shownFrame = shownFrame
             coordinator.overlays = frames.map { frame in
-                RadarTileOverlay(frame: frame) {
+                current[frame] ?? RadarTileOverlay(frame: frame) {
                     Task { @MainActor in onTileFailure() }
                 }
             }
-            coordinator.shownFrame = shownFrame
-            map.addOverlays(coordinator.overlays, level: .aboveRoads)
+            map.addOverlays(coordinator.overlays.filter { current[$0.frame] == nil }, level: .aboveRoads)
+            for overlay in coordinator.overlays {
+                map.renderer(for: overlay)?.alpha = coordinator.alpha(for: overlay)
+            }
         } else if coordinator.shownFrame != shownFrame {
             coordinator.shownFrame = shownFrame
             for overlay in coordinator.overlays {
@@ -65,11 +70,12 @@ struct RadarMapView: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate {
         var center: Coordinate?
         var overlays: [RadarTileOverlay] = []
-        var shownFrame: Date?
+        var shownFrame: RadarFrame?
 
         /// Every frame stays on the map and only its visibility changes, so playing doesn't flicker.
+        /// Hidden ones aren't fully transparent, so the map still loads them ahead of time.
         func alpha(for overlay: RadarTileOverlay) -> CGFloat {
-            overlay.frame == shownFrame ? 0.7 : 0
+            overlay.frame == shownFrame ? 0.7 : 0.01
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {

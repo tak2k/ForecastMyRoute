@@ -25,34 +25,76 @@ enum RadarSource {
         return date
     }
 
-    /// The past hour in ten-minute steps, oldest first.
-    static func frames(endingAt latest: Date) -> [Date] {
-        (0...6).reversed().map { latest.addingTimeInterval(Double($0) * -600) }
+    /// The latest image and the five before it, ten minutes apart, oldest first.
+    static func frames(endingAt latest: Date) -> [RadarFrame] {
+        stride(from: 50, through: 0, by: -10).map {
+            RadarFrame(date: latest.addingTimeInterval(Double($0) * -60), minutesBeforeLatest: $0)
+        }
     }
 
-    static func tileURL(for frame: Date, x: Int, y: Int, z: Int) -> URL {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMddHHmm"
-        return URL(string: "\(base)/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-\(formatter.string(from: frame))/\(z)/\(x)/\(y).png")!
+    /// These layers are kept ready and answer in a fraction of a second. The same service also takes exact
+    /// times, but builds those on request, which took over ten seconds a tile.
+    static func tileURL(for frame: RadarFrame, x: Int, y: Int, z: Int) -> URL {
+        let age = frame.minutesBeforeLatest == 0 ? "" : String(format: "-m%02dm", frame.minutesBeforeLatest)
+        return URL(string: "\(base)/cache/tile.py/1.0.0/nexrad-n0q-900913\(age)/\(z)/\(x)/\(y).png")!
+    }
+}
+
+struct RadarFrame: Hashable, Sendable {
+    let date: Date
+    let minutesBeforeLatest: Int
+}
+
+/// Downloads radar tiles and keeps them, so replaying or moving back doesn't fetch them again.
+final class RadarTileLoader: @unchecked Sendable {
+    static let shared = RadarTileLoader()
+
+    // NSCache and URLSession are both safe to use from any thread.
+    private let cache = NSCache<NSString, NSData>()
+    private let session: URLSession
+
+    private init() {
+        cache.totalCostLimit = 40_000_000
+        let configuration = URLSessionConfiguration.default
+        // A layer's address stays the same while its picture changes, so only the cache above, which
+        // knows each picture's time, can be trusted.
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 15
+        session = URLSession(configuration: configuration)
+    }
+
+    func load(_ url: URL, frame: RadarFrame, completion: @escaping (Data?, (any Error)?) -> Void) {
+        let key = "\(frame.date.timeIntervalSince1970) \(url.path)" as NSString
+        if let cached = cache.object(forKey: key) {
+            completion(cached as Data, nil)
+            return
+        }
+        session.dataTask(with: url) { [cache] data, response, error in
+            if let data, (response as? HTTPURLResponse)?.statusCode == 200 {
+                cache.setObject(data as NSData, forKey: key, cost: data.count)
+                completion(data, nil)
+            } else {
+                completion(nil, error ?? URLError(.badServerResponse))
+            }
+        }.resume()
     }
 }
 
 @MainActor
 @Observable
 final class RadarStore {
-    private(set) var frames: [Date] = []
+    private(set) var frames: [RadarFrame] = []
     private(set) var isUnavailable = false
     /// Some of the picture is missing, so an empty area may not mean dry weather.
     private(set) var hasMissingTiles = false
 
     private var checkedAt = Date.distantPast
 
-    var latest: Date? { frames.last }
+    var latest: RadarFrame? { frames.last }
 
     func isOutdated(now: Date = Date()) -> Bool {
-        latest.map { now.timeIntervalSince($0) > 30 * 60 } ?? false
+        latest.map { now.timeIntervalSince($0.date) > 30 * 60 } ?? false
     }
 
     func load(force: Bool = false) async {
@@ -85,10 +127,10 @@ final class RadarStore {
 
 /// One radar image as a map layer.
 final class RadarTileOverlay: MKTileOverlay {
-    let frame: Date
+    let frame: RadarFrame
     private let onFailure: @Sendable () -> Void
 
-    init(frame: Date, onFailure: @escaping @Sendable () -> Void) {
+    init(frame: RadarFrame, onFailure: @escaping @Sendable () -> Void) {
         self.frame = frame
         self.onFailure = onFailure
         super.init(urlTemplate: nil)
@@ -101,15 +143,11 @@ final class RadarTileOverlay: MKTileOverlay {
 
     override func loadTile(at path: MKTileOverlayPath, result: @escaping (Data?, (any Error)?) -> Void) {
         let onFailure = onFailure
-        URLSession.shared.dataTask(with: url(forTilePath: path)) { data, response, error in
-            if (error as? URLError)?.code == .cancelled {
-                result(nil, error)
-            } else if let data, (response as? HTTPURLResponse)?.statusCode == 200 {
-                result(data, nil)
-            } else {
+        RadarTileLoader.shared.load(url(forTilePath: path), frame: frame) { data, error in
+            if data == nil && (error as? URLError)?.code != .cancelled {
                 onFailure()
-                result(nil, error ?? URLError(.badServerResponse))
             }
-        }.resume()
+            result(data, error)
+        }
     }
 }
