@@ -57,7 +57,7 @@ struct FuelView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("About \(estimate.cost.formatted(.currency(code: "USD").precision(.fractionLength(0))))")
                     .font(.title2.weight(.bold))
-                Text("About \(Int(estimate.gallons.rounded())) gallons of \(settings.fuelGrade.rawValue) at \(Int(settings.milesPerGallon)) MPG")
+                Text("About \(Int(estimate.gallons.rounded())) gallons of \(settings.fuelGrade.rawValue) at \(NumberField.format(settings.milesPerGallon)) MPG")
                     .font(.subheadline)
                 if estimate.unpricedMeters > 1 {
                     Text("Leaves out \(settings.formatDistance(estimate.unpricedMeters)) with no price data.")
@@ -86,7 +86,7 @@ struct FuelView: View {
                             value: settings.formatDistance(stop.distanceMeters)
                         )
                     }
-                    Text("If you start with a full \(Int(settings.tankGallons)) gallon tank and refill with about a fifth left.")
+                    Text("If you start with a full \(NumberField.format(settings.tankGallons)) gallon tank and refill with about a fifth left.")
                         .font(.caption)
                         .foregroundStyle(BSColor.mutedText)
                 }

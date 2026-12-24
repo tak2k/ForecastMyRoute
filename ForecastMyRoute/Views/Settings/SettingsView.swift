@@ -97,12 +97,8 @@ struct SettingsView: View {
 
                     BSCard(headerTitle: "Your Vehicle", headerIcon: "car.fill") {
                         VStack(alignment: .leading, spacing: 14) {
-                            Stepper(value: $bindableSettings.milesPerGallon, in: 5...80, step: 1) {
-                                Text("\(Int(settings.milesPerGallon)) miles per gallon")
-                            }
-                            Stepper(value: $bindableSettings.tankGallons, in: 5...50, step: 1) {
-                                Text("\(Int(settings.tankGallons)) gallon tank")
-                            }
+                            NumberField(title: "Miles per gallon", value: $bindableSettings.milesPerGallon, range: 1...150)
+                            NumberField(title: "Tank size (gallons)", value: $bindableSettings.tankGallons, range: 1...200)
                             Picker("Fuel", selection: $bindableSettings.fuelGrade) {
                                 ForEach(FuelGrade.allCases) { Text($0.title).tag($0) }
                             }
@@ -153,6 +149,7 @@ struct SettingsView: View {
                 }
                 .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(BSColor.tertiaryBackground)
         }
         .manageSubscriptionsSheet(isPresented: $showManageSubscription)

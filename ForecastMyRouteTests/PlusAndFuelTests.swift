@@ -48,6 +48,14 @@ final class PlusAndFuelTests: XCTestCase {
         XCTAssertNil(prices.average(for: .regular, inState: "ON"))
     }
 
+    func testTypedNumbers() {
+        XCTAssertEqual(NumberField.parse("27.5", in: 1...150), 27.5)
+        XCTAssertEqual(NumberField.parse(" 27,46 ", in: 1...150), 27.5)
+        for bad in ["", "0", "500", "abc", "-5"] {
+            XCTAssertNil(NumberField.parse(bad, in: 1...150))
+        }
+    }
+
     func testFuelEstimate() throws {
         let mile = 1609.344
         let waypoints = [
