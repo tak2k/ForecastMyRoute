@@ -24,6 +24,10 @@ struct HomeWeatherContent: View {
             }
             planDriveCard
             dailyCard
+            if NWSAlertService.isLikelyUSCoordinate(coordinate) {
+                CompareForecastsCard(weather: weather, coordinate: coordinate)
+                    .id(coordinate.weatherKey)
+            }
             if AirQualityCard.isOffered(at: coordinate) {
                 AirQualityCard(coordinate: coordinate, timeZone: weather.timeZone)
             }

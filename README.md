@@ -14,6 +14,7 @@ The project, its folders and the app ID still use the original name, ForecastMyR
 ## Features
 
 - **Next Hour**: Minute-by-minute rain and snow where Apple Weather offers it.
+- **Compare Forecasts**: Apple Weather beside the National Weather Service, with real differences highlighted (US only).
 - **Air Quality**: The current US index from the EPA's AirNow program and local agencies.
 - **Stops on Your Drive**: Add gas, food and hotels to the route. Drive time, arrival and weather count the time spent there, and Apple Maps or Google Maps gets the whole drive.
 - **Radar**: The past 50 minutes of National Weather Service radar for the lower 48 states, from Iowa State University's map tiles.

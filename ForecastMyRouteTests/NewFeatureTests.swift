@@ -40,6 +40,64 @@ final class NewFeatureTests: XCTestCase {
         }
     }
 
+    // MARK: - Comparing forecasts
+
+    func testWeatherServiceHoursAreParsed() throws {
+        let json = """
+        {"properties": {"periods": [
+          {"startTime": "2026-12-24T21:00:00-05:00", "temperature": 68, "temperatureUnit": "F",
+           "probabilityOfPrecipitation": {"unitCode": "wmoUnit:percent", "value": 86}},
+          {"startTime": "2026-12-24T22:00:00-05:00", "temperature": 50, "temperatureUnit": "F",
+           "probabilityOfPrecipitation": {"unitCode": "wmoUnit:percent", "value": null}}
+        ]}}
+        """
+        let hours = try NWSForecastService.parse(Data(json.utf8))
+        XCTAssertEqual(hours.map(\.temperatureCelsius), [20, 10])
+        XCTAssertEqual(hours.map(\.precipitationProbability), [86, 0])
+        XCTAssertEqual(hours[0].date, ISO8601DateFormatter().date(from: "2026-12-25T02:00:00Z"))
+    }
+
+    func testComparisonUsesTheSameHoursAndOnlyWholeDays() throws {
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-24T12:00:00Z"))
+        let midnight = start.addingTimeInterval(-12 * 3600)
+        let apple = LocalWeather(
+            current: CurrentConditions(
+                temperatureCelsius: 10, apparentTemperatureCelsius: 10, dewPointCelsius: 5, humidity: 0.5,
+                pressureHPa: 1010, uvIndex: 1, windSpeedKmh: 5, windGustsKmh: 5, visibilityMeters: 10_000,
+                condition: .clearSky, isDay: true
+            ),
+            hourly: (0..<24).map { hour in
+                HourlyConditions(
+                    date: start.addingTimeInterval(Double(hour) * 3600), temperatureCelsius: 10,
+                    apparentTemperatureCelsius: 10, precipitationProbability: 20, precipitationMM: 0,
+                    windSpeedKmh: 5, windGustsKmh: 5, visibilityMeters: nil, condition: .clearSky, isDay: true
+                )
+            },
+            daily: (0..<5).map { day in
+                DailyConditions(
+                    date: midnight.addingTimeInterval(Double(day) * 86_400), condition: .clearSky,
+                    lowCelsius: 10, highCelsius: 10, precipitationProbability: 20, sunrise: nil, sunset: nil
+                )
+            },
+            alerts: [], alertCheckFailed: false, timeZone: utc, fetchedAt: start
+        )
+        // 60 hours from noon: the rest of today, then two whole days. The second one is much wetter.
+        let service = (0..<60).map { hour in
+            ComparableHour(
+                date: start.addingTimeInterval(Double(hour) * 3600),
+                temperatureCelsius: 11,
+                precipitationProbability: hour >= 36 ? 80 : 25
+            )
+        }
+
+        let rows = ForecastComparison(apple: apple, weatherService: service).rows
+        XCTAssertEqual(rows.map(\.day), [nil, midnight.addingTimeInterval(86_400), midnight.addingTimeInterval(2 * 86_400)])
+        XCTAssertEqual(rows.map(\.differs), [false, false, true])
+        XCTAssertEqual(rows[2].rainGap, 60)
+        XCTAssertTrue(ForecastComparison(apple: apple, weatherService: []).rows.isEmpty)
+    }
+
     // MARK: - Air quality
 
     func testAirQualityUsesTheNearestCurrentReading() throws {

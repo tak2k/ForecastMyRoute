@@ -137,7 +137,7 @@ struct SettingsView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.bottom, 11)
                             Divider().overlay(BSColor.border)
-                            infoRow(label: "US Severe Alerts", value: "National Weather Service")
+                            infoRow(label: "US Alerts & 2nd Forecast", value: "Weather Service")
                             Divider().overlay(BSColor.border)
                             infoRow(label: "Average Gas Prices", value: "US EIA")
                             Divider().overlay(BSColor.border)

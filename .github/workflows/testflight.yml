@@ -44,6 +44,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/check_radar.py
 
+      - name: Check the Weather Service and air quality sources
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/check_new_sources.py
+
   archive-and-upload:
     needs: check-apple-setup
     if: ${{ !inputs.check_only }}

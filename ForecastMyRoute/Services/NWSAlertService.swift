@@ -20,7 +20,7 @@ struct NWSAlertService: Sendable {
         var lookup = RouteAlertLookup()
 
         await withTaskGroup(of: (UUID, [WeatherAlert]?).self) { group in
-            for waypoint in waypoints where isLikelyUSCoordinate(waypoint.coordinate) {
+            for waypoint in waypoints where Self.isLikelyUSCoordinate(waypoint.coordinate) {
                 group.addTask {
                     (waypoint.id, await fetchAlertsForPoint(waypoint.coordinate))
                 }
@@ -41,7 +41,7 @@ struct NWSAlertService: Sendable {
     /// Alerts in effect or coming up at one place, most severe first. Returns nil when the check failed.
     /// Places outside the US return an empty array because the National Weather Service doesn't cover them.
     func fetchAlerts(at coordinate: Coordinate) async -> [WeatherAlert]? {
-        guard isLikelyUSCoordinate(coordinate) else { return [] }
+        guard Self.isLikelyUSCoordinate(coordinate) else { return [] }
         let now = Date()
         return await fetchAlertsForPoint(coordinate)?
             .filter { ($0.expires ?? .distantFuture) > now }
@@ -105,7 +105,7 @@ struct NWSAlertService: Sendable {
         }
     }
 
-    private func isLikelyUSCoordinate(_ coordinate: Coordinate) -> Bool {
+    static func isLikelyUSCoordinate(_ coordinate: Coordinate) -> Bool {
         (18.0...72.0).contains(coordinate.latitude) && (-179.5 ... -64.0).contains(coordinate.longitude)
     }
 }
