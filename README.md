@@ -13,6 +13,7 @@ The project, its folders and the app ID still use the original name, ForecastMyR
 
 ## Features
 
+- **Widgets**: Home Screen and Lock Screen weather for the place last shown in the app.
 - **Next Hour**: Minute-by-minute rain and snow where Apple Weather offers it.
 - **Compare Forecasts**: Apple Weather beside the National Weather Service, with real differences highlighted (US only).
 - **Air Quality**: The current US index from the EPA's AirNow program and local agencies.
@@ -51,6 +52,8 @@ Everything here can be done in a web browser with a paid Apple Developer members
    - `APP_STORE_CONNECT_PRIVATE_KEY` — the full contents of the downloaded `.p8` file
 5. Go to **Actions → Release to TestFlight → Run workflow** (or push a tag like `v1.0.0`).
 6. Once the build has been tested in TestFlight, submit it for review from App Store Connect.
+
+The widgets need their own app ID, `Com.tak2k.forecastmyroute.widget`, with **WeatherKit** (under both Capabilities and App Services) and **App Groups**. Both IDs have to be in the group `group.com.tak2k.forecastmyroute`.
 
 ### Xcode Cloud (needs a Mac for setup)
 `ci_scripts/ci_post_clone.sh` supports Apple's Xcode Cloud, but Apple's instructions create the first workflow in Xcode on a Mac.

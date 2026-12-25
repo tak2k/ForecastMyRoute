@@ -28,6 +28,9 @@ targets:
       - path: ForecastMyRoute
         excludes:
           - "**/*.md"
+      - path: Shared
+    dependencies:
+      - target: ForecastMyRouteWidgets
     info:
       path: ForecastMyRoute/Resources/Info.plist
       properties:
@@ -57,6 +60,8 @@ targets:
       path: ForecastMyRoute/Resources/ForecastMyRoute.entitlements
       properties:
         com.apple.developer.weatherkit: true
+        com.apple.security.application-groups:
+          - group.com.tak2k.forecastmyroute
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: Com.tak2k.forecastmyroute
@@ -68,6 +73,34 @@ targets:
         ENABLE_PREVIEWS: YES
         SUPPORTS_MACCATALYST: NO
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+
+  ForecastMyRouteWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ForecastMyRouteWidgets
+      - path: Shared
+    info:
+      path: ForecastMyRouteWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: SkylineForecast
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: ForecastMyRouteWidgets/ForecastMyRouteWidgets.entitlements
+      properties:
+        com.apple.developer.weatherkit: true
+        com.apple.security.application-groups:
+          - group.com.tak2k.forecastmyroute
+    settings:
+      base:
+        # Apple requires this to start with the app's own ID.
+        PRODUCT_BUNDLE_IDENTIFIER: Com.tak2k.forecastmyroute.widget
+        PRODUCT_NAME: ForecastMyRouteWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
 
   ForecastMyRouteTests:
     type: bundle.unit-test

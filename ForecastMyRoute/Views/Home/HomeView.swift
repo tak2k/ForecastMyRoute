@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct HomeView: View {
     private struct ReloadKey: Equatable {
@@ -10,6 +11,7 @@ struct HomeView: View {
 
     @Environment(LocationService.self) private var locationService
     @Environment(PlacesStore.self) private var placesStore
+    @Environment(AppSettings.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
@@ -23,6 +25,18 @@ struct HomeView: View {
 
     private var placeName: String {
         placesStore.selected?.displayTitle ?? locationService.currentLocationName
+    }
+
+    /// The place on screen, for the widgets to show too.
+    private var widgetPlace: WidgetPlace? {
+        guard let coordinate, let weather = viewModel.weather else { return nil }
+        return WidgetPlace(
+            name: placeName,
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            timeZoneIdentifier: weather.timeZone.identifier,
+            usesFahrenheit: settings.temperatureUnit == .fahrenheit
+        )
     }
 
     var body: some View {
@@ -64,6 +78,11 @@ struct HomeView: View {
         .task(id: ReloadKey(place: coordinate?.weatherKey, activations: activations)) {
             if let coordinate {
                 await viewModel.load(coordinate)
+            }
+        }
+        .onChange(of: widgetPlace, initial: true) { _, place in
+            if place?.save() == true {
+                WidgetCenter.shared.reloadAllTimelines()
             }
         }
         .onChange(of: scenePhase) { _, phase in

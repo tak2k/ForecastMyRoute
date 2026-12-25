@@ -101,6 +101,24 @@ capabilities = sorted(
 )
 print("Capabilities turned on:", ", ".join(capabilities) or "none")
 
+# The widgets are a separate program to Apple, with an ID and capabilities of their own.
+widget_id = bundle_id + ".widget"
+widget = next((item for item in ids["data"] if item["attributes"]["identifier"] == widget_id), None)
+if widget is None:
+    similar = [i["attributes"]["identifier"] for i in ids["data"] if i["attributes"]["identifier"].lower() == widget_id.lower()]
+    fail(f"The widget ID {widget_id} isn't registered." + (f" Found {similar[0]}, but capital letters have to match." if similar else ""))
+widget_wanted = {item["id"] for item in widget.get("relationships", {}).get("bundleIdCapabilities", {}).get("data", [])}
+widget_capabilities = sorted(
+    item["attributes"]["capabilityType"]
+    for item in ids.get("included", [])
+    if item["type"] == "bundleIdCapabilities" and item["id"] in widget_wanted
+)
+print("Widget capabilities turned on:", ", ".join(widget_capabilities) or "none")
+for name, turned_on in ((bundle_id, capabilities), (widget_id, widget_capabilities)):
+    missing = {"APP_GROUPS", "WEATHERKIT"} - set(turned_on)
+    if missing:
+        fail(f"{name} is missing: {', '.join(sorted(missing))}.")
+
 # The IDs in PlusStore.swift have to exist, or the app has nothing to sell.
 WANTED_PLANS = {"skylineforecast.plus.monthly": "ONE_MONTH", "skylineforecast.plus.yearly": "ONE_YEAR"}
 app_id = next(app["id"] for app in apps if app["attributes"]["bundleId"] == bundle_id)

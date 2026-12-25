@@ -129,20 +129,23 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath build/ForecastMyRoute.xcarchive \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            PRODUCT_BUNDLE_IDENTIFIER="${APP_BUNDLE_ID:-Com.tak2k.forecastmyroute}" \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
 
       # The export step keeps only the permissions already in the app's signature, so add them here.
       - name: Attach app permissions to the archive
         run: |
+          APP=build/ForecastMyRoute.xcarchive/Products/Applications/ForecastMyRoute.app
+          # The widgets are inside the app, so they have to be signed first.
+          codesign --force --sign - \
+            --entitlements ForecastMyRouteWidgets/ForecastMyRouteWidgets.entitlements \
+            "$APP/PlugIns/ForecastMyRouteWidgets.appex"
           codesign --force --sign - \
             --entitlements ForecastMyRoute/Resources/ForecastMyRoute.entitlements \
-            build/ForecastMyRoute.xcarchive/Products/Applications/ForecastMyRoute.app
+            "$APP"
 
       # Signs without uploading first, because a build that lost WeatherKit would install but show no weather.
       - name: Check the signed app can use WeatherKit
@@ -157,10 +160,18 @@ jobs:
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
           unzip -q build/check/*.ipa -d build/check/app
-          if ! codesign -d --entitlements :- build/check/app/Payload/ForecastMyRoute.app | grep -q com.apple.developer.weatherkit; then
-            echo "::error::The signed app is missing WeatherKit. Turn on WeatherKit for the app ID under both Capabilities and App Services."
-            exit 1
-          fi
+          APP=build/check/app/Payload/ForecastMyRoute.app
+          for part in "$APP" "$APP/PlugIns/ForecastMyRouteWidgets.appex"; do
+            permissions=$(codesign -d --entitlements :- "$part")
+            if ! grep -q com.apple.developer.weatherkit <<< "$permissions"; then
+              echo "::error::$(basename "$part") is missing WeatherKit. Turn it on for its ID under both Capabilities and App Services."
+              exit 1
+            fi
+            if ! grep -q group.com.tak2k.forecastmyroute <<< "$permissions"; then
+              echo "::error::$(basename "$part") is missing the shared group. Turn on App Groups for its ID and tick the SkylineForecast group."
+              exit 1
+            fi
+          done
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
