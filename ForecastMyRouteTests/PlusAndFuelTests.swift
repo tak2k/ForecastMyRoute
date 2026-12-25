@@ -85,6 +85,39 @@ final class PlusAndFuelTests: XCTestCase {
         XCTAssertNil(FuelPlanner.priceTip(for: [estimate.areas[0]]))
     }
 
+    func testAddedGasStationsReplaceSuggestions() throws {
+        func fillUps(_ stations: [RouteStop], added: [PlannedStop]) throws -> [FuelEstimate.FillUp] {
+            try XCTUnwrap(FuelPlanner.estimate(
+                waypoints: [waypoint(0, miles: 0, state: "FL"), waypoint(1, miles: 400, state: "FL")],
+                totalMeters: 400 * 1609.344,
+                milesPerGallon: 20,
+                tankGallons: 10,
+                grade: .regular,
+                prices: samplePrices(),
+                gasStations: stations,
+                plannedStops: added
+            )).fillUps
+        }
+
+        // 160 usable miles. The station nearer the road wins over one a few miles further on.
+        let stations = [station("Easy", miles: 145), station("Far off", miles: 150, off: 2)]
+        XCTAssertEqual(try fillUps(stations, added: []).map(\.stationName), ["Easy", nil])
+
+        // The detour put it just past 160 miles, and it still counts. The next one is worked out from there.
+        let added = PlannedStop(station("Mine", miles: 163))
+        let result = try fillUps(stations + [station("Next", miles: 320)], added: [added])
+        XCTAssertEqual(result.map(\.addedStop?.name), ["Mine", nil])
+        XCTAssertEqual(result.map(\.station?.name), [nil, "Next"])
+
+        // Food stops don't fill the tank.
+        let diner = RouteStop(
+            id: "Diner", name: "Diner", category: .restaurant, coordinate: Coordinate(latitude: 30, longitude: -90),
+            address: "", phoneNumber: nil, websiteURL: nil, distanceFromRouteMeters: 0,
+            distanceAlongRouteMeters: 150 * 1609.344, estimatedArrival: Date(), nearestForecast: nil
+        )
+        XCTAssertEqual(try fillUps([], added: [PlannedStop(diner)]).map(\.stationName), [nil, nil])
+    }
+
     private func samplePrices() throws -> GasPrices {
         let json = """
         {"week": "2026-12-21", "prices": {
@@ -110,7 +143,7 @@ final class PlusAndFuelTests: XCTestCase {
         )
     }
 
-    private func station(_ name: String, miles: Double) -> RouteStop {
+    private func station(_ name: String, miles: Double, off: Double = 0) -> RouteStop {
         RouteStop(
             id: name,
             name: name,
@@ -119,7 +152,7 @@ final class PlusAndFuelTests: XCTestCase {
             address: "",
             phoneNumber: nil,
             websiteURL: nil,
-            distanceFromRouteMeters: 0,
+            distanceFromRouteMeters: off * 1609.344,
             distanceAlongRouteMeters: miles * 1609.344,
             estimatedArrival: Date(),
             nearestForecast: nil

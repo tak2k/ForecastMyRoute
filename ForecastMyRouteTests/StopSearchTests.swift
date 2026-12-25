@@ -64,6 +64,27 @@ final class StopSearchTests: XCTestCase {
         XCTAssertEqual(searches, 2)
     }
 
+    func testSearchesOnceNearEachFillUpPoint() async {
+        let service = AreaStopSearch()
+        let viewModel = RoutePlannerViewModel(poiService: service)
+        let settings = AppSettings()
+        viewModel.routePlan = makePlan()
+
+        // The stub's station is 10 km along, which is in reach of a fill-up at 50 km.
+        await viewModel.findGasStation(before: 50_000, settings: settings)
+        XCTAssertEqual(viewModel.stopsByCategory[.gasStation]?.map(\.name), ["Zoomed"])
+        XCTAssertTrue(viewModel.hasSearchedForFuel(at: 50_000))
+        await viewModel.findGasStation(before: 50_000, settings: settings)
+        var searches = await service.areaSearches
+        XCTAssertEqual(searches, 1)
+
+        // Out of reach of a fill-up at 85 km, so it looks further back once and then gives up.
+        await viewModel.findGasStation(before: 85_000, settings: settings)
+        XCTAssertTrue(viewModel.hasSearchedForFuel(at: 85_000))
+        searches = await service.areaSearches
+        XCTAssertEqual(searches, 3)
+    }
+
     private func waitForStops(_ viewModel: RoutePlannerViewModel) async throws {
         for _ in 0..<100 where viewModel.isLoadingStops {
             try await Task.sleep(for: .milliseconds(50))

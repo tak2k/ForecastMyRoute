@@ -10,9 +10,13 @@ struct FuelEstimate: Equatable, Sendable {
 
     struct FillUp: Equatable, Sendable {
         let distanceMeters: Double
-        /// A gas station already found on the route, when there is one close enough.
-        let stationName: String?
+        /// A gas station to use, when one has been found close enough.
+        let station: RouteStop?
+        /// Set when the user has already added a gas station here to the drive.
+        let addedStop: PlannedStop?
         let near: String
+
+        var stationName: String? { addedStop?.name ?? station?.name }
     }
 
     let gallons: Double
@@ -27,7 +31,7 @@ enum FuelPlanner {
     private static let metersPerMile = 1609.344
     /// Suggest filling up with a fifth of the tank left.
     private static let usableTank = 0.8
-    private static let stationSearchMeters = 40 * metersPerMile
+    static let stationSearchMeters = 40 * metersPerMile
 
     /// Assumes the drive starts with a full tank. Returns nil when no part of it has a price.
     static func estimate(
@@ -37,7 +41,8 @@ enum FuelPlanner {
         tankGallons: Double,
         grade: FuelGrade,
         prices: GasPrices,
-        gasStations: [RouteStop]
+        gasStations: [RouteStop],
+        plannedStops: [PlannedStop] = []
     ) -> FuelEstimate? {
         guard waypoints.count > 1, milesPerGallon > 0, tankGallons > 0 else { return nil }
 
@@ -78,7 +83,8 @@ enum FuelPlanner {
                 waypoints: waypoints,
                 totalMeters: totalMeters,
                 rangeMeters: tankGallons * usableTank * milesPerGallon * metersPerMile,
-                gasStations: gasStations
+                gasStations: gasStations,
+                plannedStops: plannedStops.filter { $0.category == .gasStation }
             )
         )
     }
@@ -87,29 +93,45 @@ enum FuelPlanner {
         waypoints: [RouteWaypoint],
         totalMeters: Double,
         rangeMeters: Double,
-        gasStations: [RouteStop]
+        gasStations: [RouteStop],
+        plannedStops: [PlannedStop]
     ) -> [FuelEstimate.FillUp] {
         var result: [FuelEstimate.FillUp] = []
-        var position = rangeMeters
+        var filledAt = 0.0
 
-        while position < totalMeters {
-            let limit = position
-            let station = gasStations
-                .filter { ((limit - stationSearchMeters)...limit).contains($0.distanceAlongRouteMeters) }
+        while filledAt + rangeMeters < totalMeters {
+            let limit = filledAt + rangeMeters
+            // Turning off to a station makes the drive a little longer, so allow it to be slightly past the limit.
+            let slack = min(10 * metersPerMile, rangeMeters * 0.1)
+            let added = plannedStops
+                .filter { $0.distanceAlongRouteMeters > filledAt + 1 && $0.distanceAlongRouteMeters <= limit + slack }
                 .max { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters }
-            let stop = station?.distanceAlongRouteMeters ?? limit
+            let station = added == nil ? suggestion(from: gasStations, after: filledAt, before: limit) : nil
+
+            let stop = added?.distanceAlongRouteMeters ?? station?.distanceAlongRouteMeters ?? limit
             let nearest = waypoints.min {
                 abs($0.distanceFromStartMeters - stop) < abs($1.distanceFromStartMeters - stop)
             }
             result.append(FuelEstimate.FillUp(
                 distanceMeters: stop,
-                stationName: station?.name,
+                station: station,
+                addedStop: added,
                 near: nearest?.localityName ?? ""
             ))
             // Range counts from where the tank was really filled.
-            position = stop + rangeMeters
+            filledAt = stop
         }
         return result
+    }
+
+    /// The easiest station to reach among the last ones before the tank runs low.
+    private static func suggestion(from stations: [RouteStop], after start: Double, before limit: Double) -> RouteStop? {
+        let earliest = max(start + 1, limit - stationSearchMeters)
+        let inReach = stations.filter { $0.distanceAlongRouteMeters >= earliest && $0.distanceAlongRouteMeters <= limit }
+        guard let last = inReach.map(\.distanceAlongRouteMeters).max() else { return nil }
+        return inReach
+            .filter { $0.distanceAlongRouteMeters >= last - 10 * metersPerMile }
+            .min { $0.distanceFromRouteMeters < $1.distanceFromRouteMeters }
     }
 
     /// Points out a real price difference between areas, or nil when it's under 10 cents.

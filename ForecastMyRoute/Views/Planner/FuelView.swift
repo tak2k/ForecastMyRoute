@@ -47,8 +47,17 @@ struct FuelView: View {
             tankGallons: settings.tankGallons,
             grade: settings.fuelGrade,
             prices: prices,
-            gasStations: viewModel.stopsByCategory[.gasStation] ?? []
+            gasStations: viewModel.stopsByCategory[.gasStation] ?? [],
+            plannedStops: plan.stops
         )
+    }
+
+    /// The first fill-up still without a station. The ones after it depend on where that one is.
+    private func pointToSearch(_ estimate: FuelEstimate) -> Double? {
+        guard !viewModel.isLoadingGasStations else { return nil }
+        return estimate.fillUps
+            .first { $0.stationName == nil && !viewModel.hasSearchedForFuel(at: $0.distanceMeters) }?
+            .distanceMeters
     }
 
     @ViewBuilder
@@ -78,19 +87,18 @@ struct FuelView: View {
 
         if !estimate.fillUps.isEmpty {
             BSCard(headerTitle: "Where to Fill Up", headerIcon: "fuelpump.fill") {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(estimate.fillUps, id: \.distanceMeters) { stop in
-                        row(
-                            title: stop.stationName ?? "Near \(stop.near)",
-                            subtitle: stop.stationName == nil ? nil : "Near \(stop.near)",
-                            value: settings.formatDistance(stop.distanceMeters)
-                        )
-                    }
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(estimate.fillUps, id: \.distanceMeters) { fillUpRow($0) }
                     Text("If you start with a full \(NumberField.format(settings.tankGallons)) gallon tank and refill with about a fifth left.")
                         .font(.caption)
                         .foregroundStyle(BSColor.mutedText)
                 }
                 .padding(14)
+            }
+            .task(id: pointToSearch(estimate)) {
+                if let point = pointToSearch(estimate) {
+                    await viewModel.findGasStation(before: point, settings: settings)
+                }
             }
         }
 
@@ -108,6 +116,64 @@ struct FuelView: View {
                     .foregroundStyle(BSColor.mutedText)
             }
             .padding(14)
+        }
+    }
+
+    @ViewBuilder
+    private func fillUpRow(_ fillUp: FuelEstimate.FillUp) -> some View {
+        let distance = settings.formatDistance(fillUp.distanceMeters)
+
+        if let stop = fillUp.addedStop.map({ plan.routeStop(for: $0) }) ?? fillUp.station {
+            let isAdded = fillUp.addedStop != nil
+            HStack(spacing: 10) {
+                Button {
+                    viewModel.selectedStop = stop
+                    viewModel.focusOn(coordinate: stop.coordinate, spanDelta: 0.12)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: isAdded ? "checkmark.circle.fill" : "fuelpump.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(BSColor.success)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(stop.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BSColor.bodyText)
+                                .multilineTextAlignment(.leading)
+                            Text(isAdded
+                                ? "On your route at \(distance)"
+                                : "At \(distance), \(settings.formatDistance(stop.distanceFromRouteMeters)) off your route")
+                                .font(.caption)
+                                .foregroundStyle(BSColor.mutedText)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows this gas station")
+
+                if !isAdded && viewModel.canAddStop {
+                    Button {
+                        viewModel.addStop(stop, settings: settings)
+                    } label: {
+                        Label("Add", systemImage: "plus")
+                    }
+                    .buttonStyle(BSButtonStyle(variant: .success, size: .md))
+                    .disabled(viewModel.isLoadingRoute)
+                    .accessibilityLabel("Add \(stop.name) to your route")
+                }
+            }
+        } else {
+            row(
+                title: "Near \(fillUp.near)",
+                subtitle: viewModel.hasSearchedForFuel(at: fillUp.distanceMeters)
+                    ? "No gas station found close to your route here. Consider filling up earlier."
+                    : "Looking for a gas station...",
+                value: distance
+            )
         }
     }
 

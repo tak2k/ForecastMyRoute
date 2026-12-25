@@ -155,6 +155,8 @@ final class RoutePlannerViewModel {
     private var areaTask: Task<Void, Never>?
     private var visibleArea: MapArea?
     private var searchedAreas: [StopCategory: [MapArea]] = [:]
+    /// Fill-up points already searched, in miles from the start.
+    private var searchedFuelPoints: Set<Int> = []
 
     init(
         routeService: RouteService = RouteService(),
@@ -401,6 +403,49 @@ final class RoutePlannerViewModel {
         }
     }
 
+    var isLoadingGasStations: Bool { stopsTasks[.gasStation] != nil }
+
+    func hasSearchedForFuel(at meters: Double) -> Bool {
+        searchedFuelPoints.contains(Self.fuelPointKey(meters))
+    }
+
+    /// Looks for gas stations just before the point where the tank runs low, because the search along
+    /// the whole route only checks a few places and can miss it.
+    func findGasStation(before meters: Double, settings: AppSettings) async {
+        guard let plan = routePlan, plan.totalDistanceMeters > 0, !hasSearchedForFuel(at: meters) else { return }
+        let cumulative = RouteSamplingEngine.cumulativeDistances(along: plan.polylineCoordinates)
+        let polylineLength = cumulative.last ?? 0
+
+        // The last stretch first, then further back.
+        for milesBack in [10.0, 30.0] {
+            let distance = max(0, meters - milesBack * 1609.344)
+            let center = RouteSamplingEngine.interpolateCoordinate(
+                atDistance: polylineLength * distance / plan.totalDistanceMeters,
+                coordinates: plan.polylineCoordinates,
+                cumulativeDistances: cumulative
+            )
+            let found = await poiService.searchStops(
+                in: MapArea(center: center, latitudeDelta: 0.3, longitudeDelta: 0.35),
+                for: plan,
+                category: .gasStation,
+                maxDetourMeters: settings.maxDetourMeters
+            )
+            // A replaced route has fill-ups of its own.
+            guard !Task.isCancelled, routePlan?.id == plan.id else { return }
+            let reachable = (meters - FuelPlanner.stationSearchMeters)...meters
+            if found.contains(where: { reachable.contains($0.distanceAlongRouteMeters) }) {
+                searchedFuelPoints.insert(Self.fuelPointKey(meters))
+                stopsByCategory[.gasStation] = RoutePOIService.merge(found, into: stopsByCategory[.gasStation] ?? [])
+                return
+            }
+        }
+        searchedFuelPoints.insert(Self.fuelPointKey(meters))
+    }
+
+    private static func fuelPointKey(_ meters: Double) -> Int {
+        Int((meters / 1609.344).rounded())
+    }
+
     func toggleStopCategory(_ category: StopCategory, settings: AppSettings) {
         if enabledStopCategories.contains(category) {
             enabledStopCategories.remove(category)
@@ -458,6 +503,7 @@ final class RoutePlannerViewModel {
         areaTask?.cancel()
         areaTask = nil
         searchedAreas = [:]
+        searchedFuelPoints = []
     }
 
     /// Call when the map stops moving, to look for more stops in the part now showing.
