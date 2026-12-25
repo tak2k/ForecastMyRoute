@@ -15,7 +15,8 @@ struct CurrentConditions: Hashable, Sendable {
     let isDay: Bool
 }
 
-struct DailyConditions: Hashable, Sendable {
+struct DailyConditions: Hashable, Identifiable, Sendable {
+    var id: Date { date }
     let date: Date
     let condition: WeatherCondition
     let lowCelsius: Double
@@ -23,6 +24,7 @@ struct DailyConditions: Hashable, Sendable {
     let precipitationProbability: Int
     let sunrise: Date?
     let sunset: Date?
+    var uvIndex: Int?
 
     /// Where this day's low and high fall between the coldest and warmest of the period, from 0 to 1.
     func temperatureSpan(within days: [DailyConditions]) -> ClosedRange<Double> {
@@ -45,6 +47,8 @@ struct LocalWeather: Hashable, Sendable {
     /// The place's own time zone, so sunrise in another city isn't shown in the phone's time.
     let timeZone: TimeZone
     let fetchedAt: Date
+    /// Minute by minute, and empty where Apple doesn't offer it.
+    var nextHour: [MinutePrecipitation] = []
 }
 
 extension Coordinate {

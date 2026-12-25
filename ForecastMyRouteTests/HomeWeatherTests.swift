@@ -192,7 +192,15 @@ private func makeWeather(temperature: Double, isDay: Bool = true) -> LocalWeathe
         alerts: [alert],
         alertCheckFailed: false,
         timeZone: .current,
-        fetchedAt: Date()
+        fetchedAt: Date(),
+        nextHour: (0..<60).map { (minute: Int) -> MinutePrecipitation in
+            MinutePrecipitation(
+                date: Date().addingTimeInterval(Double(minute) * 60),
+                chance: 0.8,
+                intensityMMPerHour: minute < 12 ? 0 : Double(minute) / 10,
+                kind: .snow
+            )
+        }
     )
 }
 
@@ -204,6 +212,10 @@ private actor StubWeather: LocalWeatherProviding {
 
     func setFails(_ value: Bool) { fails = value }
     func setSlowLatitude(_ value: Double) { slowLatitude = value }
+
+    func fetchHours(at coordinate: Coordinate, from start: Date, to end: Date) async throws -> [HourlyConditions] {
+        []
+    }
 
     func fetchLocalWeather(at coordinate: Coordinate) async throws -> LocalWeather {
         calls += 1

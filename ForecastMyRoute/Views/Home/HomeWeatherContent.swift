@@ -11,17 +11,22 @@ struct HomeWeatherContent: View {
 
     @Environment(AppSettings.self) private var settings
     @State private var showAlerts = false
+    @State private var shownDay: DailyConditions?
 
     var body: some View {
         VStack(spacing: 14) {
             alertBanner
             currentCard
+            NextHourCard(minutes: weather.nextHour)
             hourlyCard
             if RadarSource.covers(coordinate) {
                 RadarCard(center: coordinate, placeName: placeName)
             }
             planDriveCard
             dailyCard
+            if AirQualityCard.isOffered(at: coordinate) {
+                AirQualityCard(coordinate: coordinate, timeZone: weather.timeZone)
+            }
             detailsCard
             AppleWeatherAttributionView()
                 .padding(.horizontal, 4)
@@ -29,6 +34,10 @@ struct HomeWeatherContent: View {
         .sheet(isPresented: $showAlerts) {
             RouteAlertsSheet(alerts: weather.alerts)
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $shownDay) { day in
+            DayDetailSheet(day: day, placeName: placeName, coordinate: coordinate, timeZone: weather.timeZone)
                 .presentationDragIndicator(.visible)
         }
     }
@@ -132,11 +141,11 @@ struct HomeWeatherContent: View {
                             Text(isNow ? "Now" : settings.formatHour(hour.date, in: weather.timeZone))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(BSColor.mutedText)
-                            conditionIcon(
-                                isNow ? weather.current.condition : hour.condition,
+                            ConditionIcon(
+                                condition: isNow ? weather.current.condition : hour.condition,
                                 isDay: isNow ? weather.current.isDay : hour.isDay
                             )
-                            rainChance(hour.precipitationProbability)
+                            RainChance(percent: hour.precipitationProbability)
                             Text(settings.formatTemperature(
                                 isNow ? weather.current.temperatureCelsius : hour.temperatureCelsius
                             ))
@@ -161,36 +170,47 @@ struct HomeWeatherContent: View {
                     if index > 0 {
                         Divider().overlay(BSColor.border)
                     }
-                    HStack(spacing: 8) {
-                        Text(index == 0 ? "Today" : settings.formatWeekday(day.date, in: weather.timeZone))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(BSColor.bodyText)
-                            .frame(width: 52, alignment: .leading)
+                    Button {
+                        shownDay = day
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(index == 0 ? "Today" : settings.formatWeekday(day.date, in: weather.timeZone))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BSColor.bodyText)
+                                .frame(width: 52, alignment: .leading)
 
-                        VStack(spacing: 2) {
-                            conditionIcon(day.condition, isDay: true)
-                            if day.precipitationProbability >= 10 {
-                                rainChance(day.precipitationProbability)
+                            VStack(spacing: 2) {
+                                ConditionIcon(condition: day.condition, isDay: true)
+                                if day.precipitationProbability >= 10 {
+                                    RainChance(percent: day.precipitationProbability)
+                                }
                             }
+                            .frame(width: 42, height: 44)
+
+                            Text(settings.formatTemperature(day.lowCelsius))
+                                .foregroundStyle(BSColor.mutedText)
+                                .frame(width: 44, alignment: .trailing)
+
+                            temperatureBar(day.temperatureSpan(within: weather.daily))
+
+                            Text(settings.formatTemperature(day.highCelsius))
+                                .fontWeight(.semibold)
+                                .foregroundStyle(BSColor.bodyText)
+                                .frame(width: 44, alignment: .leading)
+
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(BSColor.mutedText)
+                                .accessibilityHidden(true)
                         }
-                        .frame(width: 42, height: 44)
-
-                        Text(settings.formatTemperature(day.lowCelsius))
-                            .foregroundStyle(BSColor.mutedText)
-                            .frame(width: 44, alignment: .trailing)
-
-                        temperatureBar(day.temperatureSpan(within: weather.daily))
-
-                        Text(settings.formatTemperature(day.highCelsius))
-                            .fontWeight(.semibold)
-                            .foregroundStyle(BSColor.bodyText)
-                            .frame(width: 44, alignment: .leading)
+                        .font(.subheadline)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .accessibilityElement(children: .combine)
+                        .contentShape(Rectangle())
                     }
-                    .font(.subheadline)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint(day.condition.title)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("\(day.condition.title). Shows this day hour by hour")
                 }
             }
         }
@@ -244,65 +264,21 @@ struct HomeWeatherContent: View {
 
         return BSCard(headerTitle: "Details", headerIcon: "list.bullet") {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                detail("Wind", settings.formatWindSpeed(kmh: current.windSpeedKmh), "wind")
-                detail("Gusts", settings.formatWindSpeed(kmh: current.windGustsKmh), "wind")
-                detail("Humidity", "\(Int((current.humidity * 100).rounded()))%", "humidity.fill")
-                detail("Dew Point", settings.formatTemperature(current.dewPointCelsius), "drop.fill")
-                detail("UV Index", "\(current.uvIndex)", "sun.max.fill")
-                detail("Visibility", settings.formatDistance(current.visibilityMeters), "eye.fill")
+                WeatherDetail(title: "Wind", value: settings.formatWindSpeed(kmh: current.windSpeedKmh), icon: "wind")
+                WeatherDetail(title: "Gusts", value: settings.formatWindSpeed(kmh: current.windGustsKmh), icon: "wind")
+                WeatherDetail(title: "Humidity", value: "\(Int((current.humidity * 100).rounded()))%", icon: "humidity.fill")
+                WeatherDetail(title: "Dew Point", value: settings.formatTemperature(current.dewPointCelsius), icon: "drop.fill")
+                WeatherDetail(title: "UV Index", value: "\(current.uvIndex)", icon: "sun.max.fill")
+                WeatherDetail(title: "Visibility", value: settings.formatDistance(current.visibilityMeters), icon: "eye.fill")
                 if let sunrise = weather.daily.first?.sunrise {
-                    detail("Sunrise", settings.formatTime(sunrise, in: weather.timeZone), "sunrise.fill")
+                    WeatherDetail(title: "Sunrise", value: settings.formatTime(sunrise, in: weather.timeZone), icon: "sunrise.fill")
                 }
                 if let sunset = weather.daily.first?.sunset {
-                    detail("Sunset", settings.formatTime(sunset, in: weather.timeZone), "sunset.fill")
+                    WeatherDetail(title: "Sunset", value: settings.formatTime(sunset, in: weather.timeZone), icon: "sunset.fill")
                 }
-                detail("Pressure", settings.formatPressure(hPa: current.pressureHPa), "gauge.medium")
+                WeatherDetail(title: "Pressure", value: settings.formatPressure(hPa: current.pressureHPa), icon: "gauge.medium")
             }
             .padding(14)
         }
-    }
-
-    private func detail(_ title: String, _ value: String, _ icon: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .foregroundStyle(BSColor.primary)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(BSColor.mutedText)
-                Text(value)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BSColor.bodyText)
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: - Shared pieces
-
-    private func conditionIcon(_ condition: WeatherCondition, isDay: Bool) -> some View {
-        let isPartlyCloudy = condition == .partlyCloudy
-        let isSunny = isDay && !isPartlyCloudy && condition.baseSeverity == .clear
-        let mainColor = isSunny ? BSColor.warning : BSColor.secondary
-
-        // The second color is for the sun behind the cloud.
-        return Image(systemName: condition.sfSymbol(isDay: isDay))
-            .font(.title3)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(mainColor, isPartlyCloudy && isDay ? BSColor.warning : mainColor)
-            .frame(height: 24)
-            .accessibilityLabel(condition.title)
-    }
-
-    private func rainChance(_ percent: Int) -> some View {
-        Text("\(percent)%")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(BSColor.info)
-            .opacity(percent >= 10 ? 1 : 0)
-            .accessibilityLabel("\(percent)% chance of rain or snow")
-            .accessibilityHidden(percent < 10)
     }
 }

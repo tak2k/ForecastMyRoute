@@ -13,6 +13,9 @@ The project, its folders and the app ID still use the original name, ForecastMyR
 
 ## Features
 
+- **Next Hour**: Minute-by-minute rain and snow where Apple Weather offers it.
+- **Air Quality**: The current US index from the EPA's AirNow program and local agencies.
+- **Stops on Your Drive**: Add gas, food and hotels to the route. Drive time, arrival and weather count the time spent there, and Apple Maps or Google Maps gets the whole drive.
 - **Radar**: The past 50 minutes of National Weather Service radar for the lower 48 states, from Iowa State University's map tiles.
 - **Everyday Forecast**: Current conditions, hourly and daily forecasts, alerts and saved places, one tap away from planning a drive.
 - **Weather-Colored Route Map**: Your route polyline is segmented and color-coded by driving weather severity (Clear, Fair, Caution, Hazardous), with tappable weather pins displaying SF Symbol condition icons, temperatures, precipitation %, and ETA.

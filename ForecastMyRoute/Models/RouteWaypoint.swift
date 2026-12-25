@@ -30,7 +30,7 @@ struct RouteWaypoint: Identifiable, Hashable, Sendable {
     let coordinate: Coordinate
     let distanceFromStartMeters: Double
     let expectedTravelTimeSeconds: TimeInterval
-    let eta: Date
+    var eta: Date
     var localityName: String
     /// Two-letter US state, or nil outside the US or when it couldn't be looked up.
     var stateCode: String?

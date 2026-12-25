@@ -20,18 +20,59 @@ struct CalculatedRoute: Sendable {
     let distanceMeters: Double
     let expectedTravelTimeSeconds: TimeInterval
     let polylineCoordinates: [Coordinate]
-    let routeName: String
+    /// How far into the drive each added stop is.
+    var stopDistancesMeters: [Double] = []
+
+    /// Puts the parts between stops together into one drive.
+    static func joining(_ legs: [CalculatedRoute]) -> CalculatedRoute {
+        var coordinates: [Coordinate] = []
+        var distances: [Double] = []
+        var total = 0.0
+        for leg in legs {
+            // Each part starts where the one before it ended.
+            coordinates += leg.polylineCoordinates.first == coordinates.last && !coordinates.isEmpty
+                ? Array(leg.polylineCoordinates.dropFirst())
+                : leg.polylineCoordinates
+            total += leg.distanceMeters
+            distances.append(total)
+        }
+        return CalculatedRoute(
+            distanceMeters: total,
+            expectedTravelTimeSeconds: legs.reduce(0) { $0 + $1.expectedTravelTimeSeconds },
+            polylineCoordinates: coordinates,
+            stopDistancesMeters: Array(distances.dropLast())
+        )
+    }
 }
 
 struct RouteService: Sendable {
     func calculateDrivingRoute(
         from origin: RouteLocation,
         to destination: RouteLocation,
+        stops: [PlannedStop] = [],
+        departureDate: Date
+    ) async throws -> CalculatedRoute {
+        let points = [origin.coordinate] + stops.map(\.coordinate) + [destination.coordinate]
+        var legs: [CalculatedRoute] = []
+        var departure = departureDate
+        for index in 1..<points.count {
+            try Task.checkCancellation()
+            let leg = try await calculateLeg(from: points[index - 1], to: points[index], departureDate: departure)
+            legs.append(leg)
+            let pause = index <= stops.count ? TimeInterval(stops[index - 1].pauseMinutes) * 60 : 0
+            departure += leg.expectedTravelTimeSeconds + pause
+        }
+        return CalculatedRoute.joining(legs)
+    }
+
+    private func calculateLeg(
+        from origin: Coordinate,
+        to destination: Coordinate,
         departureDate: Date
     ) async throws -> CalculatedRoute {
         let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin.coordinate.clCoordinate))
-        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination.coordinate.clCoordinate))
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin.clCoordinate))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination.clCoordinate))
         request.transportType = .automobile
         request.departureDate = departureDate
         request.requestsAlternateRoutes = false
@@ -54,8 +95,7 @@ struct RouteService: Sendable {
         return CalculatedRoute(
             distanceMeters: route.distance,
             expectedTravelTimeSeconds: route.expectedTravelTime,
-            polylineCoordinates: coordinates,
-            routeName: route.name
+            polylineCoordinates: coordinates
         )
     }
 

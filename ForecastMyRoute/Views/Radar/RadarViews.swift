@@ -76,6 +76,7 @@ struct RadarScreen: View {
     let center: Coordinate
     let placeName: String
     let store: RadarStore
+    var route: RoutePlan?
 
     @Environment(\.dismiss) private var dismiss
     @State private var position = 5
@@ -99,6 +100,7 @@ struct RadarScreen: View {
                     frames: loadedFrames,
                     shownFrame: shownFrame,
                     isInteractive: true,
+                    route: route,
                     onTileFailure: store.tileFailed
                 )
 
@@ -130,8 +132,11 @@ struct RadarScreen: View {
                             .accessibilityValue(shownFrame.date.formatted(date: .omitted, time: .shortened))
                         }
                         RadarStatus(store: store, shownFrame: shownFrame)
-                    } else {
+                    } else if store.isUnavailable {
                         BSAlertBanner(variant: .warning, title: "Radar isn't available right now")
+                    } else {
+                        ProgressView("Loading radar...")
+                            .frame(maxWidth: .infinity)
                     }
                     RadarLegend()
                     Text("Radar shows where rain and snow have been, not where they're going. Source: National Weather Service, via Iowa State University. US only.")

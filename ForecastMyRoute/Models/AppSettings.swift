@@ -184,6 +184,18 @@ final class AppSettings {
             : "\(Int(hPa.rounded())) hPa"
     }
 
+    func formatPrecipitation(mm: Double) -> String {
+        if distanceUnit == .miles {
+            let inches = mm / 25.4
+            return inches > 0 && inches < 0.01 ? "Under 0.01 in" : String(format: "%.2f in", inches)
+        }
+        return String(format: "%.1f mm", mm)
+    }
+
+    func formatLongDay(_ date: Date, in timeZone: TimeZone) -> String {
+        format(date, template: "EEEEMMMd", in: timeZone)
+    }
+
     func formatHour(_ date: Date, in timeZone: TimeZone) -> String {
         format(date, template: "j", in: timeZone)
     }
@@ -211,8 +223,6 @@ final class AppSettings {
         if Calendar.current.isDateInToday(date) {
             return formatTime(date)
         }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE h:mm a"
-        return formatter.string(from: date)
+        return format(date, template: "EEEjmm", in: .current)
     }
 }

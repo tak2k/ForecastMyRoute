@@ -12,6 +12,7 @@ struct RoutePlannerView: View {
     @Query(sort: \SavedTrip.lastUsedAt, order: .reverse) private var savedTrips: [SavedTrip]
 
     @State private var isRouteDetailsOpen: Bool = true
+    @State private var showsRouteRadar = false
 
     private var isRegularWidth: Bool {
         horizontalSizeClass == .regular
@@ -39,6 +40,11 @@ struct RoutePlannerView: View {
             }
         }
         .background(BSColor.tertiaryBackground)
+        .fullScreenCover(isPresented: $showsRouteRadar) {
+            if let plan = viewModel.routePlan {
+                RouteRadarScreen(plan: plan)
+            }
+        }
         .sheet(isPresented: $bindableVM.showSearchSheet) {
             RouteSearchSheet()
         }
@@ -161,6 +167,7 @@ struct RoutePlannerView: View {
                 HStack(spacing: 8) {
                     stopFilterToolbar
                     Spacer(minLength: 0)
+                    routeRadarButton
                     mapStyleMenuButton
                 }
                 .padding(.horizontal, 12)
@@ -243,6 +250,8 @@ struct RoutePlannerView: View {
 
             if viewModel.routePlan != nil {
                 Divider().overlay(BSColor.border)
+                routeRadarButton
+                Divider().overlay(BSColor.border)
 
                 Button {
                     viewModel.recenterOnRoute()
@@ -280,6 +289,28 @@ struct RoutePlannerView: View {
                 .stroke(BSColor.border, lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+    }
+
+    private var routeRadarButton: some View {
+        Button {
+            if plus.isPlus {
+                showsRouteRadar = true
+            } else {
+                plus.requestedFeature = .routeRadar
+            }
+        } label: {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(BSColor.primary)
+                .frame(width: 38, height: 38)
+                .background(BSColor.bodyBackground, in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                        .stroke(BSColor.border, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Radar on your route")
     }
 
     private var mapStyleMenuButton: some View {
@@ -397,7 +428,7 @@ struct RoutePlannerView: View {
                             icon: plan.overallSeverity.badgeIcon,
                             variant: plan.overallSeverity.bsVariant
                         )
-                        Text("\(settings.formatDuration(plan.expectedTravelTimeSeconds)) · ETA \(settings.formatTime(plan.arrivalDate))")
+                        Text("\(settings.formatDuration(plan.expectedTravelTimeSeconds)) · ETA \(settings.formatDayAndTime(plan.arrivalDate))")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(BSColor.bodyText)
                             .lineLimit(1)
@@ -442,7 +473,7 @@ struct RoutePlannerView: View {
     // MARK: - Route Details Card (.card + .nav-tabs)
 
     private func routeDetailsCard(plan: RoutePlan) -> some View {
-        let isSaved = savedTrip(matching: plan) != nil
+        let isSaved = savedTrip(matching: plan)?.stops.isSameTrip(as: plan.stops) ?? false
 
         return VStack(spacing: 0) {
             // Card summary header
@@ -454,12 +485,13 @@ struct RoutePlannerView: View {
                         variant: plan.overallSeverity.bsVariant
                     )
 
-                    Text("\(settings.formatDuration(plan.expectedTravelTimeSeconds)) · \(settings.formatDistance(plan.totalDistanceMeters))")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BSColor.bodyText)
-                        .lineLimit(1)
-
                     Spacer()
+
+                    ShareLink(item: TripSummary.text(for: plan, settings: settings)) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .buttonStyle(BSButtonStyle(variant: .secondary, outlined: true, size: .sm))
+                    .accessibilityLabel("Share trip")
 
                     Button {
                         toggleSavedTrip(plan: plan)
@@ -470,17 +502,21 @@ struct RoutePlannerView: View {
                     .accessibilityLabel(isSaved ? "Remove saved trip" : "Save trip")
 
                     Button {
-                        NavigationHandoffService.openDirections(
-                            from: plan.origin,
-                            to: plan.destination.coordinate,
-                            destinationName: plan.destination.displayTitle,
-                            preferredApp: settings.preferredMapsApp
-                        )
+                        NavigationHandoffService.openDrive(plan, preferredApp: settings.preferredMapsApp)
                     } label: {
                         Label("Go", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                     }
                     .buttonStyle(BSButtonStyle(variant: .success, size: .sm))
                 }
+
+                HStack {
+                    Text("\(settings.formatDuration(plan.expectedTravelTimeSeconds)) · \(settings.formatDistance(plan.totalDistanceMeters))")
+                    Spacer()
+                    Text("ETA \(settings.formatDayAndTime(plan.arrivalDate))")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BSColor.bodyText)
+                .lineLimit(1)
 
                 HStack(spacing: 12) {
                     if let minC = plan.minTempCelsius, let maxC = plan.maxTempCelsius {
@@ -495,9 +531,11 @@ struct RoutePlannerView: View {
 
                     Spacer()
 
-                    Text("ETA \(settings.formatTime(plan.arrivalDate))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(BSColor.bodyText)
+                    if !plan.stops.isEmpty {
+                        Label("\(plan.stops.count) stop\(plan.stops.count == 1 ? "" : "s")", systemImage: "mappin.and.ellipse")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(BSColor.mutedText)
+                    }
                 }
 
                 if !plan.alerts.isEmpty {
@@ -629,7 +667,11 @@ struct RoutePlannerView: View {
 
     private func toggleSavedTrip(plan: RoutePlan) {
         if let existing = savedTrip(matching: plan) {
-            modelContext.delete(existing)
+            if existing.stops.isSameTrip(as: plan.stops) {
+                modelContext.delete(existing)
+            } else {
+                existing.stops = plan.stops
+            }
         } else if !plus.isPlus && savedTrips.count >= PlusStore.freeSavedTrips {
             plus.requestedFeature = .trips
             return
@@ -638,6 +680,7 @@ struct RoutePlannerView: View {
                 title: "\(plan.origin.displayTitle) → \(plan.destination.displayTitle)",
                 origin: plan.origin,
                 destination: plan.destination,
+                stops: plan.stops,
                 isFavorite: true
             )
             modelContext.insert(trip)

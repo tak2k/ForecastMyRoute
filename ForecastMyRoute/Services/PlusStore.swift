@@ -10,6 +10,7 @@ enum PlusFeature: String, Identifiable {
     case fuel
     case places
     case trips
+    case routeRadar
 
     var id: String { rawValue }
 
@@ -22,6 +23,7 @@ enum PlusFeature: String, Identifiable {
         case .fuel: return "See what the drive will cost"
         case .places: return "Save more places"
         case .trips: return "Save more trips"
+        case .routeRadar: return "See storms along your drive"
         }
     }
 
@@ -34,6 +36,7 @@ enum PlusFeature: String, Identifiable {
         case .fuel: return "Estimate fuel cost from average prices along the way, and see where to fill up."
         case .places: return "The free version keeps \(PlusStore.freeSavedPlaces) places. Plus has no limit."
         case .trips: return "The free version keeps \(PlusStore.freeSavedTrips) trip. Plus has no limit."
+        case .routeRadar: return "Live radar with your whole route drawn on it."
         }
     }
 }

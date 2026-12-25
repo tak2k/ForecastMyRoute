@@ -70,6 +70,8 @@ struct RoutePlan: Identifiable, Sendable {
     let alerts: [WeatherAlert]
     let alertCheckFailed: Bool
     let departureComparisons: [DepartureComparison]
+    /// Stops the user added, in driving order.
+    let stops: [PlannedStop]
 
     init(
         id: UUID = UUID(),
@@ -83,7 +85,8 @@ struct RoutePlan: Identifiable, Sendable {
         forecasts: [WaypointForecast],
         alerts: [WeatherAlert],
         alertCheckFailed: Bool = false,
-        departureComparisons: [DepartureComparison]
+        departureComparisons: [DepartureComparison],
+        stops: [PlannedStop] = []
     ) {
         self.id = id
         self.origin = origin
@@ -97,10 +100,11 @@ struct RoutePlan: Identifiable, Sendable {
         self.alerts = alerts
         self.alertCheckFailed = alertCheckFailed
         self.departureComparisons = departureComparisons
+        self.stops = stops
     }
 
     var arrivalDate: Date {
-        departureDate.addingTimeInterval(expectedTravelTimeSeconds)
+        departureDate.addingTimeInterval(expectedTravelTimeSeconds + totalPauseSeconds)
     }
 
     var overallSeverity: WeatherSeverity {
@@ -152,11 +156,5 @@ struct RoutePlan: Identifiable, Sendable {
             center: center,
             span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
         )
-    }
-
-    func nearestForecast(forDistanceAlongRoute meters: Double) -> WaypointForecast? {
-        forecasts.min { lhs, rhs in
-            abs(lhs.waypoint.distanceFromStartMeters - meters) < abs(rhs.waypoint.distanceFromStartMeters - meters)
-        }
     }
 }

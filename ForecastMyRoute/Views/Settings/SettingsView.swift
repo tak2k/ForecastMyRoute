@@ -143,6 +143,8 @@ struct SettingsView: View {
                             Divider().overlay(BSColor.border)
                             infoRow(label: "Radar", value: "NWS via Iowa State")
                             Divider().overlay(BSColor.border)
+                            infoRow(label: "US Air Quality", value: "EPA AirNow")
+                            Divider().overlay(BSColor.border)
                             infoRow(label: "UI Style", value: "Bootstrap 5")
                         }
                     }

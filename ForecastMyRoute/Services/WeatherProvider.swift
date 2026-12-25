@@ -9,6 +9,7 @@ struct RouteWeatherResult: Sendable {
 
 protocol LocalWeatherProviding: Sendable {
     func fetchLocalWeather(at coordinate: Coordinate) async throws -> LocalWeather
+    func fetchHours(at coordinate: Coordinate, from start: Date, to end: Date) async throws -> [HourlyConditions]
 }
 
 protocol WeatherProviding: Sendable {

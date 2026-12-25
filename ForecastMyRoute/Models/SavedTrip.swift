@@ -16,12 +16,15 @@ final class SavedTrip {
     var isFavorite: Bool
     var lastUsedAt: Date
     var createdAt: Date
+    /// Optional, so trips saved before stops existed still open.
+    var stopsData: Data?
 
     init(
         id: UUID = UUID(),
         title: String,
         origin: RouteLocation,
         destination: RouteLocation,
+        stops: [PlannedStop] = [],
         isFavorite: Bool = false,
         lastUsedAt: Date = Date(),
         createdAt: Date = Date()
@@ -39,6 +42,16 @@ final class SavedTrip {
         self.isFavorite = isFavorite
         self.lastUsedAt = lastUsedAt
         self.createdAt = createdAt
+        self.stopsData = Self.encode(stops)
+    }
+
+    var stops: [PlannedStop] {
+        get { stopsData.flatMap { try? JSONDecoder().decode([PlannedStop].self, from: $0) } ?? [] }
+        set { stopsData = Self.encode(newValue) }
+    }
+
+    private static func encode(_ stops: [PlannedStop]) -> Data? {
+        stops.isEmpty ? nil : try? JSONEncoder().encode(stops)
     }
 
     var originLocation: RouteLocation {

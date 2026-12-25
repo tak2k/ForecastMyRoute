@@ -49,6 +49,10 @@ struct StopsListView: View {
             }
             .background(BSColor.tertiaryBackground)
 
+            if !plan.stops.isEmpty {
+                plannedStops
+            }
+
             Divider().overlay(BSColor.border)
 
             if viewModel.isLoadingStops && filteredStops.isEmpty {
@@ -91,6 +95,61 @@ struct StopsListView: View {
                 }
             }
         }
+    }
+
+    /// The stops already on the drive. Tapping one opens it, to change the wait or remove it.
+    private var plannedStops: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ON YOUR ROUTE")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(BSColor.mutedText)
+                .padding(.horizontal, 12)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(plan.stops.enumerated()), id: \.element.id) { index, stop in
+                        Button {
+                            viewModel.selectedStop = plan.routeStop(for: stop)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("\(index + 1)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(stop.category.tintColor, in: Circle())
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(stop.name)
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                        .frame(maxWidth: 150, alignment: .leading)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    Text(stop.pauseTitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(BSColor.mutedText)
+                                }
+                            }
+                            .foregroundStyle(BSColor.bodyText)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 44)
+                            .background(BSColor.bodyBackground, in: RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
+                                    .stroke(BSColor.border, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            if settings.preferredMapsApp == .appleMaps && !NavigationHandoffService.appleMapsTakesStops {
+                Text("Apple Maps needs iOS 18.4 to take a drive with stops. Until then, Go opens your first stop.")
+                    .font(.caption2)
+                    .foregroundStyle(BSColor.mutedText)
+                    .padding(.horizontal, 12)
+            }
+        }
+        .padding(.bottom, 8)
+        .background(BSColor.tertiaryBackground)
     }
 
     private func filterButton(
@@ -178,7 +237,7 @@ struct StopsListView: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 5) {
-                    Text(settings.formatTime(stop.estimatedArrival))
+                    Text(settings.formatDayAndTime(stop.estimatedArrival))
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(BSColor.mutedText)
 

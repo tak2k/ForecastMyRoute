@@ -117,9 +117,9 @@ extension WeatherKitService: LocalWeatherProviding {
         async let timeZoneTask = Self.timeZone(at: coordinate)
 
         do {
-            let (current, hourly, daily) = try await WeatherService.shared.weather(
+            let (current, minutes, hourly, daily) = try await WeatherService.shared.weather(
                 for: coordinate.clLocation,
-                including: .current, .hourly, .daily
+                including: .current, .minute, .hourly, .daily
             )
             let alerts = await alertsTask
             let now = Date()
@@ -133,8 +133,24 @@ extension WeatherKitService: LocalWeatherProviding {
                 alerts: alerts ?? [],
                 alertCheckFailed: alerts == nil,
                 timeZone: await timeZoneTask ?? .current,
-                fetchedAt: now
+                fetchedAt: now,
+                nextHour: minutes?.forecast.map { MinutePrecipitation($0) } ?? []
             )
+        } catch {
+            try Task.checkCancellation()
+            throw WeatherServiceError(weatherKitError: error)
+        }
+    }
+
+    func fetchHours(at coordinate: Coordinate, from start: Date, to end: Date) async throws -> [HourlyConditions] {
+        do {
+            let forecast = try await WeatherService.shared.weather(
+                for: coordinate.clLocation,
+                including: .hourly(startDate: start, endDate: end)
+            )
+            return forecast.forecast
+                .filter { $0.date >= start && $0.date < end }
+                .map { HourlyConditions($0) }
         } catch {
             try Task.checkCancellation()
             throw WeatherServiceError(weatherKitError: error)
@@ -165,6 +181,28 @@ extension CurrentConditions {
     }
 }
 
+extension MinutePrecipitation {
+    init(_ minute: MinuteWeather) {
+        let kind: Kind
+        var chance = minute.precipitationChance
+        switch minute.precipitation {
+        case .rain: kind = .rain
+        case .snow: kind = .snow
+        case .hail, .mixed, .sleet: kind = .mix
+        case .none:
+            kind = .rain
+            chance = 0
+        @unknown default: kind = .mix
+        }
+        self.init(
+            date: minute.date,
+            chance: chance,
+            intensityMMPerHour: minute.precipitationIntensity.converted(to: .metersPerSecond).value * 3_600_000,
+            kind: kind
+        )
+    }
+}
+
 extension DailyConditions {
     init(_ day: DayWeather) {
         self.init(
@@ -175,7 +213,8 @@ extension DailyConditions {
             highCelsius: day.highTemperature.converted(to: .celsius).value,
             precipitationProbability: Int((day.precipitationChance * 100).rounded()),
             sunrise: day.sun.sunrise,
-            sunset: day.sun.sunset
+            sunset: day.sun.sunset,
+            uvIndex: day.uvIndex.value
         )
     }
 }

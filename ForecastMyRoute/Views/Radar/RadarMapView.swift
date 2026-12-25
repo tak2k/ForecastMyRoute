@@ -7,6 +7,7 @@ struct RadarMapView: UIViewRepresentable {
     let frames: [RadarFrame]
     let shownFrame: RadarFrame?
     let isInteractive: Bool
+    var route: RoutePlan?
     let onTileFailure: @MainActor () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -28,7 +29,21 @@ struct RadarMapView: UIViewRepresentable {
     func updateUIView(_ map: MKMapView, context: Context) {
         let coordinator = context.coordinator
 
-        if coordinator.center?.weatherKey != center.weatherKey {
+        if let route {
+            if !coordinator.hasRoute {
+                coordinator.hasRoute = true
+                map.setRegion(route.boundingRegion, animated: false)
+                let line = route.polylineCoordinates.map(\.clCoordinate)
+                // Above the radar, so heavy rain doesn't cover the road.
+                map.addOverlay(MKPolyline(coordinates: line, count: line.count), level: .aboveLabels)
+                for place in [route.origin, route.destination] {
+                    let pin = MKPointAnnotation()
+                    pin.coordinate = place.coordinate.clCoordinate
+                    pin.title = place.displayTitle
+                    map.addAnnotation(pin)
+                }
+            }
+        } else if coordinator.center?.weatherKey != center.weatherKey {
             coordinator.center = center
             map.setRegion(
                 MKCoordinateRegion(
@@ -69,6 +84,7 @@ struct RadarMapView: UIViewRepresentable {
 
     final class Coordinator: NSObject, MKMapViewDelegate {
         var center: Coordinate?
+        var hasRoute = false
         var overlays: [RadarTileOverlay] = []
         var shownFrame: RadarFrame?
 
@@ -79,6 +95,12 @@ struct RadarMapView: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
+            if let line = overlay as? MKPolyline {
+                let renderer = MKPolylineRenderer(polyline: line)
+                renderer.strokeColor = UIColor(BSColor.dark)
+                renderer.lineWidth = 4
+                return renderer
+            }
             guard let overlay = overlay as? RadarTileOverlay else {
                 return MKOverlayRenderer(overlay: overlay)
             }

@@ -13,6 +13,7 @@ struct PaywallView: View {
         ("road.lanes", "Unlimited route forecasts"),
         ("clock.badge.checkmark", "Best Time to Leave"),
         ("dollarsign.circle.fill", "Trip fuel cost and fill-up suggestions"),
+        ("dot.radiowaves.left.and.right", "Radar over your route"),
         ("calendar", "Trips planned days ahead"),
         ("bookmark.fill", "Unlimited saved places and trips")
     ]

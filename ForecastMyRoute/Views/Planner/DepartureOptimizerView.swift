@@ -53,7 +53,7 @@ struct DepartureOptimizerView: View {
                         Divider().overlay(BSColor.border)
 
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Leave \(settings.formatDayAndTime(option.departureDate)) → Arrive \(settings.formatTime(option.arrivalDate))")
+                            Text("Leave \(settings.formatDayAndTime(option.departureDate)) → Arrive \(settings.formatDayAndTime(option.arrivalDate))")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(BSColor.mutedText)
 

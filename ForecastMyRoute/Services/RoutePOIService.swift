@@ -128,8 +128,8 @@ struct RoutePOIService: StopSearching {
 
                 let fraction = min(1.0, max(0.0, projection.distanceAlongRouteMeters / polylineLength))
                 let reportedAlongMeters = plan.totalDistanceMeters * fraction
-                let eta = plan.departureDate.addingTimeInterval(plan.expectedTravelTimeSeconds * fraction)
-                let nearestForecast = plan.nearestForecast(forDistanceAlongRoute: reportedAlongMeters)
+                let eta = plan.arrival(atDistance: reportedAlongMeters)
+                let nearestForecast = plan.nearestForecast(to: eta)
                 let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? category.singularName
                 let address = Self.formatAddress(from: item.placemark)
                 let id = "\(category.rawValue)-\(name.lowercased())-\(Int(coord.latitude * 1000))-\(Int(coord.longitude * 1000))"

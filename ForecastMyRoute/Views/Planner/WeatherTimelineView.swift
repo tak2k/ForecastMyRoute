@@ -48,7 +48,7 @@ struct WeatherTimelineView: View {
                                     Spacer()
 
                                     BSBadge(
-                                        text: settings.formatTime(forecast.waypoint.eta),
+                                        text: settings.formatDayAndTime(forecast.waypoint.eta),
                                         variant: .light,
                                         subtle: false,
                                         pill: false

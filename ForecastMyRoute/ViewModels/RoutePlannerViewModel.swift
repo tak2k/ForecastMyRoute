@@ -145,6 +145,8 @@ final class RoutePlannerViewModel {
     var errorMessage: String?
 
     private var routeTask: Task<Void, Never>?
+    /// The stops of the drive being calculated, until it's ready.
+    private var pendingStops: [PlannedStop]?
     /// One search per category, so starting one never cancels another.
     private var stopsTasks: [StopCategory: Task<Void, Never>] = [:]
 
@@ -173,15 +175,73 @@ final class RoutePlannerViewModel {
             .sorted { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters }
     }
 
-    /// Sample routes don't use up the free monthly allowance.
-    func planRoute(settings: AppSettings, isSample: Bool = false) {
+    // MARK: - Added stops
+
+    func plannedStop(_ stop: RouteStop) -> PlannedStop? {
+        routePlan?.stops.first { $0.id == stop.id }
+    }
+
+    var canAddStop: Bool {
+        currentStops.count < PlannedStop.maximumPerDrive
+    }
+
+    func addStop(_ stop: RouteStop, settings: AppSettings) {
+        guard canAddStop, !currentStops.contains(where: { $0.id == stop.id }) else { return }
+        replan(
+            with: (currentStops + [PlannedStop(stop)]).sorted { $0.distanceAlongRouteMeters < $1.distanceAlongRouteMeters },
+            settings: settings
+        )
+    }
+
+    func removeStop(id: String, settings: AppSettings) {
+        replan(with: currentStops.filter { $0.id != id }, settings: settings)
+    }
+
+    func setPause(_ minutes: Int, forStop id: String, settings: AppSettings) {
+        replan(
+            with: currentStops.map { stop in
+                var stop = stop
+                if stop.id == id { stop.pauseMinutes = minutes }
+                return stop
+            },
+            settings: settings
+        )
+    }
+
+    /// Includes changes still being calculated, so a quick second change doesn't undo the first.
+    private var currentStops: [PlannedStop] {
+        pendingStops ?? routePlan?.stops ?? []
+    }
+
+    private func replan(with stops: [PlannedStop], settings: AppSettings) {
+        guard let plan = routePlan else { return }
+        origin = plan.origin
+        destination = plan.destination
+        departureDate = plan.departureDate
+        startPlanning(stops: stops, settings: settings)
+    }
+
+    // MARK: - Planning
+
+    /// Keeps the added stops when the drive still starts and ends in the same places.
+    func planRoute(settings: AppSettings) {
+        let isSameDrive = routePlan?.origin.coordinate.weatherKey == origin?.coordinate.weatherKey
+            && routePlan?.destination.coordinate.weatherKey == destination?.coordinate.weatherKey
+        startPlanning(stops: isSameDrive ? currentStops : [], settings: settings)
+    }
+
+    private func startPlanning(stops: [PlannedStop], settings: AppSettings) {
         guard let origin, let destination else {
             errorMessage = "Choose both a starting point and a destination to map your route."
             return
         }
 
+        // Sample routes don't use up the free monthly allowance.
+        let isSample = SampleRoutePreset.presets.contains { $0.origin == origin && $0.destination == destination }
+
         routeTask?.cancel()
         cancelStopSearches()
+        pendingStops = stops
         errorMessage = nil
         isLoadingRoute = true
         loadingStatusText = "Calculating driving route..."
@@ -198,12 +258,19 @@ final class RoutePlannerViewModel {
                 let calculated = try await routeService.calculateDrivingRoute(
                     from: origin,
                     to: destination,
+                    stops: stops,
                     departureDate: activeDeparture
                 )
                 try Task.checkCancellation()
+                let placedStops = zip(stops, calculated.stopDistancesMeters).map { stop, meters in
+                    var stop = stop
+                    stop.distanceAlongRouteMeters = meters
+                    return stop
+                }
+                let pauseSeconds = placedStops.reduce(0) { $0 + TimeInterval($1.pauseMinutes) * 60 }
 
                 loadingStatusText = "Sampling weather checkpoints..."
-                let sampledWaypoints = RouteSamplingEngine.sampleWaypoints(
+                let sampledWaypoints = placedStops.delaying(RouteSamplingEngine.sampleWaypoints(
                     coordinates: calculated.polylineCoordinates,
                     totalDistanceMeters: calculated.distanceMeters,
                     expectedTravelTimeSeconds: calculated.expectedTravelTimeSeconds,
@@ -212,13 +279,13 @@ final class RoutePlannerViewModel {
                     maxWaypoints: 12,
                     originName: origin.displayTitle,
                     destinationName: destination.displayTitle
-                )
+                ))
 
                 loadingStatusText = "Fetching en-route weather & alerts..."
                 async let weatherResultTask = weatherService.fetchRouteWeather(
                     waypoints: sampledWaypoints,
                     departureDate: activeDeparture,
-                    totalDuration: calculated.expectedTravelTimeSeconds
+                    totalDuration: calculated.expectedTravelTimeSeconds + pauseSeconds
                 )
                 async let namedWaypointsTask = routeService.enrichLocalityNames(for: sampledWaypoints)
 
@@ -269,13 +336,15 @@ final class RoutePlannerViewModel {
                     forecasts: namedForecasts,
                     alerts: weatherResult.alerts,
                     alertCheckFailed: weatherResult.alertCheckFailed,
-                    departureComparisons: weatherResult.departureComparisons
+                    departureComparisons: weatherResult.departureComparisons,
+                    stops: placedStops
                 )
 
                 // Drop anything found for the previous route while this one was loading.
                 self.cancelStopSearches()
                 self.stopsByCategory = [:]
                 self.routePlan = plan
+                self.pendingStops = nil
                 if !isSample {
                     self.plus.recordRoute(from: origin, to: destination)
                 }
@@ -293,7 +362,10 @@ final class RoutePlannerViewModel {
                 if Task.isCancelled { return }
                 self.isLoadingRoute = false
                 self.loadingStatusText = ""
+                self.pendingStops = nil
                 self.errorMessage = error.localizedDescription
+                // The earlier drive is still showing, so give it back its gas, food and hotels.
+                self.loadStops(for: self.enabledStopCategories, maxDetourMeters: detourMeters)
             }
         }
     }
@@ -303,7 +375,7 @@ final class RoutePlannerViewModel {
         destination = preset.destination
         departureDate = Date()
         enabledStopCategories = [.gasStation]
-        planRoute(settings: settings, isSample: true)
+        planRoute(settings: settings)
     }
 
     func loadSavedTrip(_ trip: SavedTrip, settings: AppSettings) {
@@ -314,7 +386,7 @@ final class RoutePlannerViewModel {
         origin = trip.originLocation
         destination = trip.destinationLocation
         departureDate = Date()
-        planRoute(settings: settings)
+        startPlanning(stops: trip.stops, settings: settings)
     }
 
     func applyDepartureDate(_ newDate: Date, settings: AppSettings) {
@@ -460,6 +532,7 @@ final class RoutePlannerViewModel {
         routeTask?.cancel()
         cancelStopSearches()
         routePlan = nil
+        pendingStops = nil
         stopsByCategory = [:]
         selectedForecast = nil
         selectedStop = nil

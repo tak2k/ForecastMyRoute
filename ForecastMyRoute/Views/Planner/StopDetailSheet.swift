@@ -39,7 +39,7 @@ struct StopDetailSheet: View {
                             Divider().overlay(BSColor.border)
 
                             HStack(spacing: 0) {
-                                statCell(title: "ETA", value: settings.formatTime(stop.estimatedArrival))
+                                statCell(title: "ETA", value: settings.formatDayAndTime(stop.estimatedArrival))
                                 Divider().frame(height: 34).overlay(BSColor.border)
                                 statCell(title: "Along Route", value: settings.formatDistance(stop.distanceAlongRouteMeters))
                                 Divider().frame(height: 34).overlay(BSColor.border)
@@ -74,6 +74,8 @@ struct StopDetailSheet: View {
                             .padding(14)
                         }
                     }
+
+                    routeCard
 
                     // Navigation Actions
                     VStack(spacing: 8) {
@@ -138,6 +140,53 @@ struct StopDetailSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var routeCard: some View {
+        BSCard(headerTitle: "Your Drive", headerIcon: "road.lanes") {
+            VStack(alignment: .leading, spacing: 12) {
+                if let planned = viewModel.plannedStop(stop) {
+                    Picker("Time here", selection: Binding(
+                        get: { planned.pauseMinutes },
+                        set: { minutes in
+                            viewModel.setPause(minutes, forStop: stop.id, settings: settings)
+                            dismiss()
+                        }
+                    )) {
+                        ForEach(PlannedStop.pauseChoices, id: \.self) { minutes in
+                            Text(PlannedStop.title(forPause: minutes)).tag(minutes)
+                        }
+                    }
+                    .font(.subheadline)
+                    Button {
+                        viewModel.removeStop(id: stop.id, settings: settings)
+                        dismiss()
+                    } label: {
+                        Label("Remove from Route", systemImage: "minus.circle.fill")
+                    }
+                    .buttonStyle(BSButtonStyle(variant: .danger, outlined: true, size: .md, fullWidth: true))
+                } else if viewModel.canAddStop {
+                    Button {
+                        viewModel.addStop(stop, settings: settings)
+                        dismiss()
+                    } label: {
+                        Label("Add to Route", systemImage: "plus.circle.fill")
+                    }
+                    .buttonStyle(BSButtonStyle(variant: .success, size: .lg, fullWidth: true))
+                    Text("Your drive time, arrival and weather will update. You can change how long you'll be there afterwards.")
+                        .font(.caption)
+                        .foregroundStyle(BSColor.mutedText)
+                } else {
+                    Text("A drive can have up to \(PlannedStop.maximumPerDrive) stops. Remove one to add this.")
+                        .font(.subheadline)
+                        .foregroundStyle(BSColor.mutedText)
+                }
+            }
+            .foregroundStyle(BSColor.bodyText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
         }
     }
 

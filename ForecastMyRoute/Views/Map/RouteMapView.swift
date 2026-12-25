@@ -25,7 +25,7 @@ struct RouteMapView: View {
                 }
 
                 // Gas stations, restaurants, and hotels along the route
-                ForEach(viewModel.visibleStops) { stop in
+                ForEach(viewModel.visibleStops.filter { stop in !plan.stops.contains { $0.id == stop.id } }) { stop in
                     Annotation(stop.name, coordinate: stop.coordinate.clCoordinate, anchor: .bottom) {
                         Button {
                             viewModel.selectedStop = stop
@@ -39,6 +39,18 @@ struct RouteMapView: View {
                         .buttonStyle(.plain)
                     }
                     .annotationTitles(.hidden)
+                }
+
+                ForEach(Array(plan.stops.enumerated()), id: \.element.id) { index, stop in
+                    Annotation(stop.name, coordinate: stop.coordinate.clCoordinate, anchor: .bottom) {
+                        Button {
+                            viewModel.selectedStop = plan.routeStop(for: stop)
+                        } label: {
+                            PlannedStopPinView(number: index + 1, category: stop.category)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Stop \(index + 1), \(stop.name)")
+                    }
                 }
 
                 // ETA-matched weather checkpoints along the route
@@ -131,6 +143,22 @@ private struct WeatherPinView: View {
                 .frame(width: 8, height: 8)
                 .overlay(Circle().stroke(.white, lineWidth: 1.5))
         }
+    }
+}
+
+/// A stop that's part of the drive, numbered in driving order.
+private struct PlannedStopPinView: View {
+    let number: Int
+    let category: StopCategory
+
+    var body: some View {
+        Text("\(number)")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(category.tintColor, in: Circle())
+            .overlay(Circle().stroke(.white, lineWidth: 3))
+            .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
     }
 }
 
