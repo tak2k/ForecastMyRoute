@@ -113,7 +113,9 @@ struct WeatherTimeline: TimelineProvider {
         var forecast = WidgetForecast.load(for: place)
         // Several widgets can refresh together, and one download is enough for all of them.
         if forecast.map({ now.timeIntervalSince($0.fetchedAt) > 20 * 60 }) ?? true,
-           let fresh = try? await download(for: place) {
+           var fresh = try? await download(for: place) {
+            // A failed check doesn't mean a known alert is over. It still disappears when it ends.
+            fresh.alerts = fresh.alerts ?? forecast?.alerts
             fresh.save()
             forecast = fresh
         }
