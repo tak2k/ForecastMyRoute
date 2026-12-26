@@ -45,39 +45,38 @@ struct WeatherEntry: TimelineEntry {
     var problem: Problem?
 
     static var sample: WeatherEntry {
-        let hour = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600)
-        return WeatherEntry(
-            date: Date(),
-            place: WidgetPlace(
-                name: "Orlando, FL",
-                latitude: 28.54,
-                longitude: -81.38,
-                timeZoneIdentifier: TimeZone.current.identifier,
-                usesFahrenheit: Locale.current.measurementSystem != .metric
-            ),
-            forecast: WidgetForecast(
-                locationKey: "",
-                fetchedAt: Date(),
-                hours: (0..<8).map {
-                    WidgetForecast.Hour(
-                        date: hour.addingTimeInterval(Double($0) * 3600),
-                        celsius: 24 - Double($0),
-                        symbol: $0 < 3 ? "cloud.sun" : "cloud.rain",
-                        condition: "Partly Cloudy",
-                        rainChance: $0 * 10
-                    )
-                },
-                days: (0..<5).map {
-                    WidgetForecast.Day(
-                        date: Calendar.current.startOfDay(for: hour).addingTimeInterval(Double($0) * 86_400),
-                        lowCelsius: 17 - Double($0),
-                        highCelsius: 26 - Double($0),
-                        symbol: $0 == 2 ? "cloud.rain" : "sun.max",
-                        rainChance: $0 == 2 ? 60 : 0
-                    )
-                }
+        let now = Date()
+        let hour = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
+        let today = Calendar.current.startOfDay(for: now)
+
+        let hours: [WidgetForecast.Hour] = (0..<8).map { (index: Int) -> WidgetForecast.Hour in
+            WidgetForecast.Hour(
+                date: hour.addingTimeInterval(Double(index) * 3600),
+                celsius: 24 - Double(index),
+                symbol: index < 3 ? "cloud.sun" : "cloud.rain",
+                condition: "Partly Cloudy",
+                rainChance: index * 10
             )
+        }
+        let days: [WidgetForecast.Day] = (0..<5).map { (index: Int) -> WidgetForecast.Day in
+            let isRainy = index == 2
+            return WidgetForecast.Day(
+                date: today.addingTimeInterval(Double(index) * 86_400),
+                lowCelsius: 17 - Double(index),
+                highCelsius: 26 - Double(index),
+                symbol: isRainy ? "cloud.rain" : "sun.max",
+                rainChance: isRainy ? 60 : 0
+            )
+        }
+        let place = WidgetPlace(
+            name: "Orlando, FL",
+            latitude: 28.54,
+            longitude: -81.38,
+            timeZoneIdentifier: TimeZone.current.identifier,
+            usesFahrenheit: Locale.current.measurementSystem != .metric
         )
+        let forecast = WidgetForecast(locationKey: "", fetchedAt: now, hours: hours, days: days, alerts: [])
+        return WeatherEntry(date: now, place: place, forecast: forecast)
     }
 }
 
@@ -138,27 +137,30 @@ struct WeatherTimeline: TimelineProvider {
             for: CLLocation(latitude: place.latitude, longitude: place.longitude),
             including: .hourly, .daily
         )
+        let recent = hourly.forecast.filter { $0.date > now.addingTimeInterval(-3600) }.prefix(24)
+        let hours: [WidgetForecast.Hour] = recent.map { hour -> WidgetForecast.Hour in
+            WidgetForecast.Hour(
+                date: hour.date,
+                celsius: hour.temperature.converted(to: .celsius).value,
+                symbol: hour.symbolName,
+                condition: hour.condition.description,
+                rainChance: Int((hour.precipitationChance * 100).rounded())
+            )
+        }
+        let days: [WidgetForecast.Day] = daily.forecast.prefix(7).map { day -> WidgetForecast.Day in
+            WidgetForecast.Day(
+                date: day.date,
+                lowCelsius: day.lowTemperature.converted(to: .celsius).value,
+                highCelsius: day.highTemperature.converted(to: .celsius).value,
+                symbol: day.symbolName,
+                rainChance: Int((day.precipitationChance * 100).rounded())
+            )
+        }
         return WidgetForecast(
             locationKey: place.locationKey,
             fetchedAt: now,
-            hours: hourly.forecast.filter { $0.date > now.addingTimeInterval(-3600) }.prefix(24).map {
-                WidgetForecast.Hour(
-                    date: $0.date,
-                    celsius: $0.temperature.converted(to: .celsius).value,
-                    symbol: $0.symbolName,
-                    condition: $0.condition.description,
-                    rainChance: Int(($0.precipitationChance * 100).rounded())
-                )
-            },
-            days: daily.forecast.prefix(7).map {
-                WidgetForecast.Day(
-                    date: $0.date,
-                    lowCelsius: $0.lowTemperature.converted(to: .celsius).value,
-                    highCelsius: $0.highTemperature.converted(to: .celsius).value,
-                    symbol: $0.symbolName,
-                    rainChance: Int(($0.precipitationChance * 100).rounded())
-                )
-            },
+            hours: hours,
+            days: days,
             alerts: await alerts
         )
     }
