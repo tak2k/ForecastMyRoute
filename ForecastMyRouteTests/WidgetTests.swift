@@ -44,6 +44,41 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(WidgetForecast.load(for: place(latitude: 31), from: defaults))
     }
 
+    func testMostSevereAlertShowsUntilItEnds() throws {
+        let json = """
+        {"features": [
+          {"properties": {"event": "Frost Advisory", "severity": "Minor", "expires": "2026-12-26T09:00:00-05:00", "ends": null}},
+          {"properties": {"event": "Freeze Warning", "severity": "Moderate",
+                          "expires": "2026-12-26T02:00:00-05:00", "ends": "2026-12-26T08:00:00-05:00"}}
+        ]}
+        """
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-26T05:00:00Z"))
+        var forecast = WidgetForecast(locationKey: "", fetchedAt: now, hours: [], days: [])
+        XCTAssertNil(forecast.alert(at: now))
+
+        forecast.alerts = try WidgetAlertSource.parse(Data(json.utf8))
+        XCTAssertEqual(forecast.alert(at: now)?.name, "Freeze Warning")
+        // Its message expires at 2 AM, but the freeze itself lasts until 8.
+        XCTAssertEqual(forecast.alert(at: now.addingTimeInterval(7.5 * 3600))?.name, "Freeze Warning")
+        XCTAssertEqual(forecast.alert(at: now.addingTimeInterval(8.5 * 3600))?.name, "Frost Advisory")
+        XCTAssertNil(forecast.alert(at: now.addingTimeInterval(9.5 * 3600)))
+    }
+
+    func testFiveDaysStartWithTodayEvenAfterMidnight() {
+        let start = Date(timeIntervalSince1970: 1_798_000_000)
+        let forecast = WidgetForecast(
+            locationKey: "", fetchedAt: start, hours: [],
+            days: (0..<7).map {
+                WidgetForecast.Day(
+                    date: start.addingTimeInterval(Double($0) * 86_400), lowCelsius: Double($0), highCelsius: 20,
+                    symbol: "sun.max", rainChance: 0
+                )
+            }
+        )
+        XCTAssertEqual(forecast.days(from: start.addingTimeInterval(60), count: 5).map(\.lowCelsius), [0, 1, 2, 3, 4])
+        XCTAssertEqual(forecast.days(from: start.addingTimeInterval(86_460), count: 5).map(\.lowCelsius), [1, 2, 3, 4, 5])
+    }
+
     func testMessagesSuitTheWeatherAndChange() throws {
         let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
         let noon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-26T12:00:00Z"))

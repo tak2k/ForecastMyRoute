@@ -14,6 +14,14 @@ struct WidgetForecast: Codable, Equatable, Sendable {
         let date: Date
         let lowCelsius: Double
         let highCelsius: Double
+        let symbol: String
+        let rainChance: Int
+    }
+
+    struct Alert: Codable, Equatable, Sendable {
+        let name: String
+        let rank: Int
+        let ends: Date?
     }
 
     private static let key = "sf_widgetForecast"
@@ -22,6 +30,8 @@ struct WidgetForecast: Codable, Equatable, Sendable {
     let fetchedAt: Date
     let hours: [Hour]
     let days: [Day]
+    /// Most severe first. Nil when alerts couldn't be checked.
+    var alerts: [Alert]?
 
     /// The hour that is under way at this time.
     func hour(at date: Date) -> Hour? {
@@ -34,6 +44,17 @@ struct WidgetForecast: Codable, Equatable, Sendable {
 
     func day(at date: Date) -> Day? {
         days.last { $0.date <= date }
+    }
+
+    /// The day under way at this time and the ones after it.
+    func days(from date: Date, count: Int) -> [Day] {
+        guard let today = day(at: date) else { return [] }
+        return Array(days.filter { $0.date >= today.date }.prefix(count))
+    }
+
+    /// The most serious alert that is in effect or on its way.
+    func alert(at date: Date) -> Alert? {
+        alerts?.first { ($0.ends ?? .distantFuture) > date }
     }
 
     static func load(for place: WidgetPlace, from defaults: UserDefaults? = UserDefaults(suiteName: WidgetPlace.appGroup)) -> WidgetForecast? {

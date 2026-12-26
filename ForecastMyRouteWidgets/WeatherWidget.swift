@@ -7,6 +7,7 @@ import WidgetKit
 struct SkylineWidgets: WidgetBundle {
     var body: some Widget {
         WeatherWidget()
+        DailyWidget()
     }
 }
 
@@ -18,6 +19,17 @@ struct WeatherWidget: Widget {
         .configurationDisplayName("Weather")
         .description("The weather for the place you last looked at in the app.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct DailyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SkylineDaily", provider: WeatherTimeline()) { entry in
+            WeatherWidgetView(entry: entry, showsDays: true)
+        }
+        .configurationDisplayName("5-Day Forecast")
+        .description("The next five days for the place you last looked at in the app.")
+        .supportedFamilies([.systemMedium])
     }
 }
 
@@ -55,7 +67,15 @@ struct WeatherEntry: TimelineEntry {
                         rainChance: $0 * 10
                     )
                 },
-                days: [WidgetForecast.Day(date: .distantPast, lowCelsius: 17, highCelsius: 26)]
+                days: (0..<5).map {
+                    WidgetForecast.Day(
+                        date: Calendar.current.startOfDay(for: hour).addingTimeInterval(Double($0) * 86_400),
+                        lowCelsius: 17 - Double($0),
+                        highCelsius: 26 - Double($0),
+                        symbol: $0 == 2 ? "cloud.rain" : "sun.max",
+                        rainChance: $0 == 2 ? 60 : 0
+                    )
+                }
             )
         )
     }
@@ -78,7 +98,8 @@ struct WeatherTimeline: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) {
         Task {
             let entries = await entries()
-            let isWorking = entries.first?.problem == nil
+            // A failed alert check is worth repeating sooner too.
+            let isWorking = entries.first?.problem == nil && entries.first?.forecast?.alerts != nil
             let next = Date().addingTimeInterval(isWorking ? Self.refreshInterval : 30 * 60)
             completion(Timeline(entries: entries, policy: .after(next)))
         }
@@ -102,14 +123,17 @@ struct WeatherTimeline: TimelineProvider {
         }
 
         // Continues for as long as the forecast does, in case the next refresh comes late.
-        let later = forecast.hours(after: now, count: 12).map {
-            WeatherEntry(date: $0.date, place: place, forecast: forecast)
+        let hours = forecast.hours(after: now, count: 12).map(\.date)
+        // An alert should disappear when it ends, not at the next full hour.
+        let alertEnds = (forecast.alerts ?? []).compactMap(\.ends).filter { $0 > now && $0 < (hours.last ?? now) }
+        return ([now] + Set(hours + alertEnds).sorted()).map {
+            WeatherEntry(date: $0, place: place, forecast: forecast)
         }
-        return [WeatherEntry(date: now, place: place, forecast: forecast)] + later
     }
 
     private func download(for place: WidgetPlace) async throws -> WidgetForecast {
         let now = Date()
+        async let alerts = WidgetAlertSource.fetch(latitude: place.latitude, longitude: place.longitude)
         let (hourly, daily) = try await WeatherService.shared.weather(
             for: CLLocation(latitude: place.latitude, longitude: place.longitude),
             including: .hourly, .daily
@@ -126,19 +150,23 @@ struct WeatherTimeline: TimelineProvider {
                     rainChance: Int(($0.precipitationChance * 100).rounded())
                 )
             },
-            days: daily.forecast.prefix(3).map {
+            days: daily.forecast.prefix(7).map {
                 WidgetForecast.Day(
                     date: $0.date,
                     lowCelsius: $0.lowTemperature.converted(to: .celsius).value,
-                    highCelsius: $0.highTemperature.converted(to: .celsius).value
+                    highCelsius: $0.highTemperature.converted(to: .celsius).value,
+                    symbol: $0.symbolName,
+                    rainChance: Int(($0.precipitationChance * 100).rounded())
                 )
-            }
+            },
+            alerts: await alerts
         )
     }
 }
 
 struct WeatherWidgetView: View {
     let entry: WeatherEntry
+    var showsDays = false
 
     @Environment(\.widgetFamily) private var family
 
@@ -150,7 +178,12 @@ struct WeatherWidgetView: View {
                 case .accessoryRectangular: rectangular(place, forecast, now)
                 case .accessoryInline:
                     Label("\(degrees(now.celsius, place)) \(now.condition)", systemImage: now.symbol)
-                case .systemMedium: medium(place, forecast, now)
+                case .systemMedium:
+                    if showsDays {
+                        fiveDays(place, forecast, now)
+                    } else {
+                        medium(place, forecast, now)
+                    }
                 default: small(place, forecast, now)
                 }
             } else {
@@ -179,7 +212,12 @@ struct WeatherWidgetView: View {
 
     // MARK: - Home Screen
 
-    private func small(_ place: WidgetPlace, _ forecast: WidgetForecast, _ now: WidgetForecast.Hour) -> some View {
+    private func small(
+        _ place: WidgetPlace,
+        _ forecast: WidgetForecast,
+        _ now: WidgetForecast.Hour,
+        messageIsBeside: Bool = false
+    ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(place.name)
                 .font(.caption.weight(.semibold))
@@ -193,12 +231,13 @@ struct WeatherWidgetView: View {
                     .font(.title2)
             }
             Spacer(minLength: 0)
-            if now.rainChance >= 10 {
+            if !messageIsBeside, let alert = forecast.alert(at: entry.date) {
+                alertLabel(alert)
+            } else if now.rainChance >= 10 {
                 Label("\(now.rainChance)%", systemImage: "umbrella.fill")
                     .font(.caption.weight(.semibold))
                     .accessibilityLabel("\(now.rainChance)% chance of rain or snow")
-            } else if family == .systemSmall {
-                // The medium widget has room for the message beside this.
+            } else if !messageIsBeside {
                 message(place, now)
             } else {
                 Text(now.condition)
@@ -222,18 +261,72 @@ struct WeatherWidgetView: View {
         let showsRain = hours.contains { $0.rainChance >= 10 }
 
         return HStack(spacing: 14) {
-            small(place, forecast, now)
+            small(place, forecast, now, messageIsBeside: true)
                 .frame(maxWidth: 125)
             VStack(spacing: 8) {
-                message(place, now)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
+                Group {
+                    if let alert = forecast.alert(at: entry.date) {
+                        alertLabel(alert)
+                    } else {
+                        message(place, now)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
                 Spacer(minLength: 0)
                 hourColumns(hours, showsRain: showsRain, place)
                 Spacer(minLength: 0)
             }
         }
         .foregroundStyle(.white)
+    }
+
+    private func fiveDays(_ place: WidgetPlace, _ forecast: WidgetForecast, _ now: WidgetForecast.Hour) -> some View {
+        let days = forecast.days(from: entry.date, count: 5)
+        let showsRain = days.contains { $0.rainChance >= 10 }
+
+        return HStack(spacing: 14) {
+            small(place, forecast, now)
+                .frame(maxWidth: 125)
+            VStack(spacing: 0) {
+                ForEach(days, id: \.date) { day in
+                    HStack(spacing: 4) {
+                        Text(day == days.first ? "Today" : weekday(day.date, place))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        icon(day.symbol)
+                            .frame(width: 24)
+                        if showsRain {
+                            Text(day.rainChance >= 10 ? "\(day.rainChance)%" : "")
+                                .font(.caption2)
+                                .frame(width: 32)
+                        }
+                        Text(degrees(day.lowCelsius, place))
+                            .opacity(0.75)
+                            .frame(width: 34, alignment: .trailing)
+                            .accessibilityLabel("Low \(degrees(day.lowCelsius, place))")
+                        Text(degrees(day.highCelsius, place))
+                            .fontWeight(.semibold)
+                            .frame(width: 34, alignment: .trailing)
+                            .accessibilityLabel("High \(degrees(day.highCelsius, place))")
+                    }
+                    .font(.footnote)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxHeight: .infinity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    /// Takes the place of the message, because a cheerful line doesn't belong beside a warning.
+    private func alertLabel(_ alert: WidgetForecast.Alert) -> some View {
+        (Text(Image(systemName: "exclamationmark.triangle.fill")).foregroundColor(.yellow) + Text(" \(alert.name)"))
+            .font(.caption.weight(.bold))
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .accessibilityLabel("Weather alert: \(alert.name)")
     }
 
     private func message(_ place: WidgetPlace, _ now: WidgetForecast.Hour) -> some View {
@@ -302,7 +395,12 @@ struct WeatherWidgetView: View {
             Label("\(degrees(now.celsius, place)) \(now.condition)", systemImage: now.symbol)
                 .font(.headline)
                 .lineLimit(1)
-            if let day = forecast.day(at: entry.date) {
+            if let alert = forecast.alert(at: entry.date) {
+                Label(alert.name, systemImage: "exclamationmark.triangle.fill")
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            } else if let day = forecast.day(at: entry.date) {
                 Text("High \(degrees(day.highCelsius, place)), low \(degrees(day.lowCelsius, place))")
             }
             Text("Rain \(now.rainChance)%  ·  \u{F8FF} Weather")
@@ -315,6 +413,13 @@ struct WeatherWidgetView: View {
 
     private func degrees(_ celsius: Double, _ place: WidgetPlace) -> String {
         "\(Int((place.usesFahrenheit ? celsius * 9 / 5 + 32 : celsius).rounded()))°"
+    }
+
+    private func weekday(_ date: Date, _ place: WidgetPlace) -> String {
+        let formatter = DateFormatter()
+        formatter.timeZone = place.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEE")
+        return formatter.string(from: date)
     }
 
     private func hourLabel(_ date: Date, _ place: WidgetPlace) -> String {

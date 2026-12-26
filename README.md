@@ -13,7 +13,7 @@ The project, its folders and the app ID still use the original name, ForecastMyR
 
 ## Features
 
-- **Widgets**: Home Screen and Lock Screen weather for the place last shown in the app.
+- **Widgets**: Home Screen (hourly or 5-day) and Lock Screen weather for the place last shown in the app, with active alerts and a friendly message.
 - **Next Hour**: Minute-by-minute rain and snow where Apple Weather offers it.
 - **Compare Forecasts**: Apple Weather beside the National Weather Service, with real differences highlighted (US only).
 - **Air Quality**: The current US index from the EPA's AirNow program and local agencies.
