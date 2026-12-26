@@ -193,9 +193,19 @@ struct WeatherWidgetView: View {
                     .font(.title2)
             }
             Spacer(minLength: 0)
-            Label("\(now.rainChance)%", systemImage: "umbrella.fill")
-                .font(.caption.weight(.semibold))
-                .accessibilityLabel("\(now.rainChance)% chance of rain or snow")
+            if now.rainChance >= 10 {
+                Label("\(now.rainChance)%", systemImage: "umbrella.fill")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityLabel("\(now.rainChance)% chance of rain or snow")
+            } else if family == .systemSmall {
+                // The medium widget has room for the message beside this.
+                message(place, now)
+            } else {
+                Text(now.condition)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             if let day = forecast.day(at: entry.date) {
                 Text("H \(degrees(day.highCelsius, place))  L \(degrees(day.lowCelsius, place))")
                     .font(.caption)
@@ -208,31 +218,55 @@ struct WeatherWidgetView: View {
     }
 
     private func medium(_ place: WidgetPlace, _ forecast: WidgetForecast, _ now: WidgetForecast.Hour) -> some View {
-        HStack(spacing: 14) {
+        let hours = forecast.hours(after: entry.date, count: 5)
+        let showsRain = hours.contains { $0.rainChance >= 10 }
+
+        return HStack(spacing: 14) {
             small(place, forecast, now)
                 .frame(maxWidth: 125)
-            HStack(spacing: 0) {
-                ForEach(forecast.hours(after: entry.date, count: 5), id: \.date) { hour in
-                    VStack(spacing: 6) {
-                        Text(hourLabel(hour.date, place))
-                            .font(.caption2)
-                            .opacity(0.8)
-                        icon(hour.symbol)
-                            .frame(height: 22)
-                        Text("\(hour.rainChance)%")
-                            .font(.caption2)
-                            .opacity(hour.rainChance >= 10 ? 1 : 0)
-                        Text(degrees(hour.celsius, place))
-                            .font(.caption.weight(.semibold))
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            VStack(spacing: 8) {
+                message(place, now)
                     .frame(maxWidth: .infinity)
-                    .accessibilityElement(children: .combine)
-                }
+                    .multilineTextAlignment(.center)
+                Spacer(minLength: 0)
+                hourColumns(hours, showsRain: showsRain, place)
+                Spacer(minLength: 0)
             }
         }
         .foregroundStyle(.white)
+    }
+
+    private func message(_ place: WidgetPlace, _ now: WidgetForecast.Hour) -> some View {
+        Text(CheerfulMessage.text(for: now, at: entry.date, in: place.timeZone))
+            .font(.caption.weight(.medium))
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+    }
+
+    private func hourColumns(_ hours: [WidgetForecast.Hour], showsRain: Bool, _ place: WidgetPlace) -> some View {
+        HStack(spacing: 0) {
+            ForEach(hours, id: \.date) { hour in
+                VStack(spacing: 6) {
+                    Text(hourLabel(hour.date, place))
+                        .font(.caption2)
+                        .opacity(0.8)
+                    icon(hour.symbol)
+                        .font(showsRain ? .body : .title3)
+                        .frame(height: 22)
+                    if showsRain {
+                        Text("\(hour.rainChance)%")
+                            .font(.caption2)
+                            .opacity(hour.rainChance >= 10 ? 1 : 0)
+                    }
+                    Text(degrees(hour.celsius, place))
+                        .font((showsRain ? Font.caption : .subheadline).weight(.semibold))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     /// Apple requires its weather credit wherever the data is shown.

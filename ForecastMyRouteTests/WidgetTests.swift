@@ -44,6 +44,40 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(WidgetForecast.load(for: place(latitude: 31), from: defaults))
     }
 
+    func testMessagesSuitTheWeatherAndChange() throws {
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let noon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-26T12:00:00Z"))
+        func hour(_ symbol: String, _ celsius: Double) -> WidgetForecast.Hour {
+            WidgetForecast.Hour(date: noon, celsius: celsius, symbol: symbol, condition: "", rainChance: 0)
+        }
+        func mood(_ symbol: String, _ celsius: Double, after hours: Double = 0) -> CheerfulMessage.Mood {
+            CheerfulMessage.mood(for: hour(symbol, celsius), at: noon.addingTimeInterval(hours * 3600), in: utc)
+        }
+
+        XCTAssertEqual(mood("cloud.bolt.rain", 25), .storm)
+        XCTAssertEqual(mood("cloud.rain", 15), .rain)
+        XCTAssertEqual(mood("cloud.snow", -2), .snow)
+        XCTAssertEqual(mood("thermometer.snowflake", -15), .freezing)
+        XCTAssertEqual(mood("moon.stars", 0, after: 12), .freezing)
+        XCTAssertEqual(mood("moon.stars", 15, after: 12), .night)
+        XCTAssertEqual(mood("sun.max", 35), .hot)
+        XCTAssertEqual(mood("sun.max", 20, after: -4), .morning)
+        XCTAssertEqual(mood("sun.max", 20), .sunny)
+        XCTAssertEqual(mood("cloud", 20), .cloudy)
+
+        let sunny = hour("sun.max", 20)
+        let first = CheerfulMessage.text(for: sunny, at: noon, in: utc)
+        XCTAssertEqual(CheerfulMessage.text(for: sunny, at: noon.addingTimeInterval(2 * 3600), in: utc), first)
+        XCTAssertNotEqual(CheerfulMessage.text(for: sunny, at: noon.addingTimeInterval(3 * 3600), in: utc), first)
+
+        for mood in CheerfulMessage.Mood.allCases {
+            let messages = CheerfulMessage.messages(for: mood)
+            XCTAssertEqual(Set(messages).count, messages.count)
+            // Longer ones wouldn't fit the small widget.
+            XCTAssertTrue(messages.allSatisfy { $0.count <= 36 })
+        }
+    }
+
     private func place(latitude: Double, fahrenheit: Bool = true) -> WidgetPlace {
         WidgetPlace(name: "Home", latitude: latitude, longitude: -82.64, timeZoneIdentifier: "America/New_York", usesFahrenheit: fahrenheit)
     }
