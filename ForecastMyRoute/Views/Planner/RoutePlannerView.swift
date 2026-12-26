@@ -339,7 +339,7 @@ struct RoutePlannerView: View {
         .accessibilityLabel("Change map style")
     }
 
-    // MARK: - Empty Welcome Card (.card + .list-group)
+    // MARK: - Empty Welcome Card (.card)
 
     private var emptyWelcomeCard: some View {
         BSCard(headerTitle: "Map Your Drive & Weather", headerIcon: "map.fill") {
@@ -354,48 +354,6 @@ struct RoutePlannerView: View {
                     Label("Start Planning a Drive", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill")
                 }
                 .buttonStyle(BSButtonStyle(variant: .primary, size: .md, fullWidth: true))
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("SAMPLE ROAD TRIPS")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(BSColor.mutedText)
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(SampleRoutePreset.presets.enumerated()), id: \.element.id) { index, preset in
-                            Button {
-                                viewModel.loadPreset(preset, settings: settings)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(preset.title)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(BSColor.bodyText)
-                                        Text(preset.subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(BSColor.mutedText)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(BSColor.primary)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .background(BSColor.bodyBackground)
-                            }
-                            .buttonStyle(.plain)
-
-                            if index < SampleRoutePreset.presets.count - 1 {
-                                Divider().overlay(BSColor.border)
-                            }
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: BSRadius.md, style: .continuous)
-                            .stroke(BSColor.border, lineWidth: 1)
-                    )
-                }
             }
             .padding(14)
         }

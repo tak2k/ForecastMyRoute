@@ -192,6 +192,10 @@ struct RouteSearchSheet: View {
                             .font(.caption)
                             .foregroundStyle(BSColor.mutedText)
                     }
+
+                    if viewModel.routePlan == nil && destinationText.isEmpty {
+                        sampleTrips
+                    }
                 }
                 .padding(14)
             }
@@ -212,6 +216,42 @@ struct RouteSearchSheet: View {
                 destinationText = selectedDestination?.displayTitle ?? ""
                 selectedDeparture = max(viewModel.departureDate, Date())
                 activeField = originText.isEmpty ? .origin : .destination
+            }
+        }
+    }
+
+    private var sampleTrips: some View {
+        BSCard(headerTitle: "Or Try a Sample Trip", headerIcon: "car.fill") {
+            VStack(spacing: 0) {
+                ForEach(Array(SampleRoutePreset.presets.enumerated()), id: \.element.id) { index, preset in
+                    Button {
+                        viewModel.loadPreset(preset, settings: settings)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(preset.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BSColor.bodyText)
+                                Text(preset.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(BSColor.mutedText)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(BSColor.primary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if index < SampleRoutePreset.presets.count - 1 {
+                        Divider().overlay(BSColor.border)
+                    }
+                }
             }
         }
     }
