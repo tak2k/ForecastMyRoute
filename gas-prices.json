@@ -1,0 +1,93 @@
+{
+ "prices": {
+  "R1X": {
+   "diesel": 5.373,
+   "midgrade": 4.0,
+   "premium": 4.356,
+   "regular": 3.303
+  },
+  "R1Y": {
+   "diesel": 5.398,
+   "midgrade": 4.019,
+   "premium": 4.338,
+   "regular": 3.474
+  },
+  "R1Z": {
+   "diesel": 4.641,
+   "midgrade": 3.631,
+   "premium": 4.026,
+   "regular": 3.118
+  },
+  "R20": {
+   "diesel": 4.503,
+   "midgrade": 3.548,
+   "premium": 4.14,
+   "regular": 3.046
+  },
+  "R30": {
+   "diesel": 4.379,
+   "midgrade": 3.426,
+   "premium": 3.784,
+   "regular": 2.902
+  },
+  "R40": {
+   "diesel": 4.537,
+   "midgrade": 3.376,
+   "premium": 3.698,
+   "regular": 3.042
+  },
+  "R50": {
+   "diesel": 5.636,
+   "midgrade": 4.952,
+   "premium": 5.129,
+   "regular": 4.424
+  },
+  "SCA": {
+   "diesel": 6.306,
+   "midgrade": 5.313,
+   "premium": 5.466,
+   "regular": 4.986
+  },
+  "SCO": {
+   "midgrade": 3.385,
+   "premium": 3.722,
+   "regular": 2.992
+  },
+  "SFL": {
+   "midgrade": 3.719,
+   "premium": 4.061,
+   "regular": 3.242
+  },
+  "SMA": {
+   "midgrade": 3.913,
+   "premium": 4.301,
+   "regular": 3.269
+  },
+  "SMN": {
+   "midgrade": 3.408,
+   "premium": 3.908,
+   "regular": 2.988
+  },
+  "SNY": {
+   "midgrade": 3.944,
+   "premium": 4.353,
+   "regular": 3.457
+  },
+  "SOH": {
+   "midgrade": 3.376,
+   "premium": 3.944,
+   "regular": 2.782
+  },
+  "STX": {
+   "midgrade": 3.377,
+   "premium": 3.732,
+   "regular": 2.848
+  },
+  "SWA": {
+   "midgrade": 4.385,
+   "premium": 4.577,
+   "regular": 4.034
+  }
+ },
+ "week": "2026-12-28"
+}
